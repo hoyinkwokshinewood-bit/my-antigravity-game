@@ -257,10 +257,17 @@ export function compileSkillInstance(skillKey, rawSupportKeys, charStats, source
       case 'leech':
         localMods.push(mod('leech', 'Flat', 0.035));
         break;
+      case 'manasaver':
+        localMods.push(mod('cd', 'Less', 10));
+        break;
       default:
         break;
     }
   }
+
+  /* 光環與防禦輔助增幅倍率 */
+  const auraEffectMul = hasSup('auraboost') ? 1.35 : 1.0;
+  const durMul = hasSup('endureplus') ? 1.4 : 1.0;
 
   /* 碎星法杖／千羽長弓投射物修正 */
   const isNova = tags.includes('Projectile') && charStats.hasLeg('leg_starstaff');
@@ -288,21 +295,22 @@ export function compileSkillInstance(skillKey, rawSupportKeys, charStats, source
   /* 攻速／施法速度與冷卻、前後搖 */
   const speedFactor = clamp(evalPipeline(1, 'speed', localMods, tags), 0.5, 3.5);
   const rawCd = evalPipeline(sk.cd, 'cd', localMods, tags);
-  const cd = clamp(rawCd / speedFactor, 0.16, 4.0);
+  const cd = sk.isGuard || sk.isAura ? clamp(rawCd, 0.35, 16.0) : clamp(rawCd / speedFactor, 0.16, 4.0);
 
   const archDef = ARCHETYPES[sk.arch] || ARCHETYPES.Cast_Forward;
-  const windup = clamp(archDef.wind / speedFactor, 0.05, 0.35);
+  const windup = clamp(archDef.wind / speedFactor, 0.04, 0.35);
   const recovery = clamp(archDef.rec / speedFactor, 0.04, 0.28);
 
-  /* 範圍、投射物數量、連鎖次數、吸血、魔力消耗 */
+  /* 範圍、投射物數量、連鎖次數、吸血、魔力消耗與保留 */
   const radius = Math.round(evalPipeline(sk.range || 100, 'radius', localMods, tags));
   const aoeR = sk.aoeR ? Math.round(evalPipeline(sk.aoeR, 'radius', localMods, tags)) : radius;
   const projCount = Math.max(1, Math.round(evalPipeline(sk.count || 1, 'projCount', localMods, tags)));
   const chains = Math.max(0, Math.round(evalPipeline((sk.chains || 0) + (sk.bounces || 0), 'chains', localMods, tags)));
   const pierce = sk.pierceAll ? 99 : Math.round(evalPipeline(0, 'pierce', localMods, tags));
   const leech = clamp(evalPipeline(0, 'leech', localMods, tags), 0, 0.3);
-  const manaCost = Math.max(1, Math.round((sk.mana || 8) * manaMul));
+  const manaCost = sk.isAura ? 0 : Math.max(1, Math.round((sk.mana || 8) * manaMul));
   const chanCost = Math.max(1, Math.round((sk.chanCost || 5) * manaMul));
+  const reservePct = sk.isAura ? Math.max(8, Math.round((sk.reservePct || 20) * manaMul)) : 0;
 
   return {
     id: `${sourceMeta.slot || 'free'}_${sourceMeta.groupIdx || 0}_${skillKey}`,
@@ -327,8 +335,14 @@ export function compileSkillInstance(skillKey, rawSupportKeys, charStats, source
     leech,
     manaCost,
     chanCost,
+    reservePct,
+    auraEffectMul,
+    durMul,
+    isAura: !!sk.isAura,
+    isGuard: !!sk.isGuard,
     isChannel: tags.includes('Channeling'),
     isNova,
+    hasEndureRegen: hasSup('endureplus'),
     hasFork: hasSup('fork'),
     hasEcho: hasSup('echo'),
     hasMultistrike: hasSup('multistrike'),
@@ -383,10 +397,10 @@ export function compileAllEquippedSkills(itemOverrides = null) {
     }
   }
 
-  /* 保底：若玩家拔空晒全身主動石，俾一招英雄天生技頂住唔啞火 */
-  if (instances.length === 0) {
+  /* 保底：若玩家拔空晒全身攻擊主動石（或只插咗光環防禦技），俾一招英雄天生技頂住唔啞火 */
+  if (!instances.some((i) => !i.isAura && !i.isGuard)) {
     const defaultKey = HEROES[S.hero]?.defaultSkill || 'endlessspin';
-    instances.push(compileSkillInstance(defaultKey, [], charStats, { slot: '天生', groupIdx: 0 }));
+    instances.unshift(compileSkillInstance(defaultKey, [], charStats, { slot: '天生', groupIdx: 0 }));
   }
 
   return { charStats, instances, itemTriggerSkills };

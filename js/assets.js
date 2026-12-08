@@ -247,11 +247,21 @@ export async function preloadCriticalAssets(initialHeroId, initialMapTier, onPro
   for (const fx of [
     'whirlwind-ring', 'slashwave', 'frostring', 'iceburst', 'explosion',
     'chainlightning', 'golden-arc', 'starburst', 'voidorb', 'shadoworb',
-    'flamering', 'meteor', 'poison', 'tornado', 'arcane', 'vortex',
+    'flamering', 'meteor', 'poison', 'tornado', 'arcane', 'vortex', 'holyring',
     'hit-slash', 'hit-fire', 'hit-ice', 'hit-lightning', 'hit-poison', 'hit-holy', 'hit-dark', 'hit-blunt',
   ]) {
     critical.push(vfxUrl(fx));
   }
+  critical.push(
+    'assets/items/unique-star-staff.png',
+    'assets/items/unique-tyrant-sword.png',
+    'assets/talents/talent-warsoul-sword.png',
+    'assets/talents/talent-crit-star.png',
+    'assets/talents/talent-life-heart.png',
+    'assets/talents/talent-swift-leaf.png',
+    'assets/talents/talent-arcane-orb.png',
+    'assets/talents/talent-cooldown-hourglass.png',
+  );
 
   const uniqueUrls = [...new Set(critical)];
   let done = 0;

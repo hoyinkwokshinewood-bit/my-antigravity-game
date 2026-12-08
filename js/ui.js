@@ -4,7 +4,7 @@
    - 第 7 階段三環星座天賦盤（赤紅戰魂／蒼藍秘法／翠綠疾影 SVG 星圖＋底部固定詳情）
    - 下半屏常駐廣東話聊天室（三段高度切換＋AI 居民互動＋流派碼一鍵貼出與套用） */
 
-import { hero24Url, ensureHeroLoaded } from './assets.js';
+import { hero24Url, getHeroFrame, ensureHeroLoaded } from './assets.js';
 import { SKILLS, SUPPORTS, SUPPORT_MAP, ELEM, tagZh } from './data/skills.js';
 import { SLOTS, SLOT_GRID, RARITY_INFO, LEGENDARIES, LEG_MAP } from './data/items.js';
 import { HEROES, MAPS, PETS, CONSTELLATIONS, FRIENDS, FRIEND_MAP, AMBIENT_CHAT_LINES } from './data/world.js';
@@ -16,8 +16,10 @@ import {
 } from './state.js';
 import { checkSupportMatch } from './pipeline.js';
 import {
-  world, heroEnt, recompileBuild, startRiftMap, tryActivateSkill, triggerBondUltimate, getHeroStateSummary,
+  world, heroEnt, recompileBuild, startRiftMap, tryActivateSkill, triggerBondUltimate,
+  getHeroStateSummary, notifyWeaponSwapped,
 } from './combat.js';
+import { drawEquippedWeapons, getWeaponBadgeLabel } from './weaponVisuals.js';
 import { startTrinityDungeon, startResonanceRuins } from './dungeons.js';
 import { playClick, toggleSfx, isSfxOn, playLegendaryDrop } from './audio.js';
 
@@ -28,7 +30,7 @@ let selectedCraftItemId = null;
 let selectedConstellation = 'red';
 let selectedStarNodeKey = 'r1';
 let socialTab = 'pet'; // 'pet' | 'friend'
-let gemFilter = 'all'; // 'all' | 'core' | 'active' | 'support'
+let gemFilter = 'all'; // 'all' | 'core' | 'aura_guard' | 'active' | 'support'
 
 let chatChannel = 'world';
 let chatMode = 1; // 0: 半屏('f'), 1: 四分之一('q' 預設), 2: 收起('h')
@@ -63,9 +65,17 @@ export function syncHud() {
   $('hudXpFill').style.width = `${Math.min(100, (S.xp / Math.max(1, xpNeeded(S.lv))) * 100)}%`;
 
   $('hudHpFill').style.width = `${Math.min(100, (heroEnt.hp / Math.max(1, heroEnt.maxHp)) * 100)}%`;
-  $('hudHpTxt').textContent = `${Math.max(0, Math.round(heroEnt.hp))}/${heroEnt.maxHp}`;
-  $('hudMpFill').style.width = `${Math.min(100, (heroEnt.mp / Math.max(1, heroEnt.maxMp)) * 100)}%`;
-  $('hudMpTxt').textContent = `${Math.max(0, Math.round(heroEnt.mp))}/${heroEnt.maxMp}`;
+  const shSuffix = heroEnt.shield > 0 ? `+${Math.round(heroEnt.shield)}` : '';
+  $('hudHpTxt').textContent = `${Math.max(0, Math.round(heroEnt.hp))}${shSuffix}/${heroEnt.maxHp}`;
+
+  const maxMp = Math.max(1, heroEnt.maxMp);
+  const resPct = Math.min(75, (heroEnt.reservedMp / maxMp) * 100);
+  $('hudMpFill').style.width = `${Math.min(100, (heroEnt.mp / maxMp) * 100)}%`;
+  const resEl = $('hudMpReserve');
+  if (resEl) resEl.style.width = `${resPct}%`;
+  $('hudMpTxt').textContent = heroEnt.reservedMp > 0
+    ? `${Math.max(0, Math.round(heroEnt.mp))}/${Math.max(1, heroEnt.maxMp - heroEnt.reservedMp)}`
+    : `${Math.max(0, Math.round(heroEnt.mp))}/${heroEnt.maxMp}`;
 
   $('hudGold').textContent = fmt(S.gold);
   $('hudLegShard').textContent = fmt(S.legShard);
@@ -154,6 +164,7 @@ export function syncControlModeUI() {
   const btn = $('modeBtn');
   const layer = $('manualLayer');
   const joyZone = $('joyZone');
+  $('app').dataset.ctrl = S.controlMode;
   if (S.controlMode === 'auto') {
     btn.className = '';
     btn.innerHTML = `<span>🤖 全自動</span>`;
@@ -181,10 +192,10 @@ export function renderSkillDockButtons() {
   if (!bar || !world.compiled) return;
   const instances = world.compiled.instances;
   bar.innerHTML = instances.map((inst, idx) => `
-    <button class="skBtn" data-skidx="${idx}" type="button" title="${inst.skill.name}">
+    <button class="skBtn${inst.isAura ? ' auraBtn' : inst.isGuard ? ' guardBtn' : ''}" data-skidx="${idx}" type="button" title="${inst.skill.name}">
       <span class="skDisc" style="background:${inst.elemColor}">${inst.skill.ch}</span>
       <span class="cdOverlay" id="cdOv_${idx}"></span>
-      <span class="mpTag">${inst.isChannel ? inst.chanCost : inst.manaCost}</span>
+      <span class="mpTag">${inst.isAura ? `${inst.reservePct}%` : inst.isChannel ? inst.chanCost : inst.manaCost}</span>
     </button>
   `).join('');
 
@@ -203,6 +214,12 @@ function updateSkillBarLiveState() {
   btns.forEach((btn, idx) => {
     const inst = world.compiled.instances[idx];
     if (!inst) return;
+    if (inst.isAura) {
+      const isAuraOn = heroEnt.activeAuras.has(inst.id);
+      btn.classList.toggle('chanOn', isAuraOn);
+      btn.classList.toggle('nomp', false);
+      return;
+    }
     const need = inst.isChannel ? inst.chanCost : inst.manaCost;
     const isChanOn = heroEnt.channelInst && heroEnt.channelInst.id === inst.id;
     btn.classList.toggle('nomp', heroEnt.mp < need && !isChanOn);
@@ -442,25 +459,46 @@ function renderEquipPanel(tabsEl, fixedEl, scrollEl) {
   }
 
   const curLeg = curItem?.leg ? LEG_MAP[curItem.leg] : null;
+  const mainWpn = S.equipped['主手'] || null;
+  const offWpn = S.equipped['副手'] || null;
+  const hDef = HEROES[S.hero] || HEROES[0];
+
+  const fmtSkillSummary = (i) => {
+    const supTag = i.validSupports.length ? ` (+${i.validSupports.length}輔)` : '';
+    if (i.isAura) return `✦ ${i.skill.name} · 保留${i.reservePct}% MP${supTag}`;
+    if (i.isGuard) return `🛡️ ${i.skill.name} · CD ${i.cd.toFixed(1)}s · MP ${i.manaCost}${supTag}`;
+    return `${i.skill.name} ${Math.round(i.dmgMin)}–${Math.round(i.dmgMax)}傷 · 暴${i.critChance.toFixed(1)}% · CD ${i.cd.toFixed(2)}s · MP ${i.isChannel ? i.chanCost + '/跳' : i.manaCost}${supTag}`;
+  };
+
   fixedEl.innerHTML = `
     <div class="equipTopGrid">
-      <div class="slotGrid">
-        ${SLOT_GRID.map((slot) => {
-          const it = S.equipped[slot];
-          const rCls = it ? RARITY_INFO[it.rarity].cls : '';
-          return `
-            <button class="slotCell${slot === selectedEquipSlot ? ' sel' : ''}" data-eqslot="${slot}" type="button">
-              <div class="sl">${slot}</div>
-              <div class="sn ${rCls}">${it ? it.name : '— 空 —'}</div>
-              ${renderDots(it)}
-            </button>
-          `;
-        }).join('')}
+      <div>
+        <div class="equipPreviewStrip">
+          <canvas id="equipWeaponPreview" width="116" height="84"></canvas>
+          <div class="equipPreviewMeta">
+            <div style="font-weight:800;font-size:12px;color:#fff8eb;">${hDef.name} · 外觀預覽</div>
+            <div class="wpnLookRow"><span>主手</span><b>${getWeaponBadgeLabel(mainWpn)}</b></div>
+            <div class="wpnLookRow"><span>副手</span><b>${getWeaponBadgeLabel(offWpn)}</b></div>
+          </div>
+        </div>
+        <div class="slotGrid">
+          ${SLOT_GRID.map((slot) => {
+            const it = S.equipped[slot];
+            const rCls = it ? RARITY_INFO[it.rarity].cls : '';
+            return `
+              <button class="slotCell${slot === selectedEquipSlot ? ' sel' : ''}" data-eqslot="${slot}" type="button">
+                <div class="sl">${slot}</div>
+                <div class="sn ${rCls}">${it ? it.name : '— 空 —'}</div>
+                ${renderDots(it)}
+              </button>
+            `;
+          }).join('')}
+        </div>
       </div>
 
       <div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-          <div style="font-weight:900;font-size:14.5px;">
+          <div style="font-weight:900;font-size:14px;">
             [${selectedEquipSlot}] ${curItem ? `<span class="${RARITY_INFO[curItem.rarity].cls}">${curItem.name}</span>` : '未裝備'}
           </div>
           ${curItem ? `<button id="btnUnequipCur" class="btn small" type="button">卸下</button>` : ''}
@@ -474,10 +512,48 @@ function renderEquipPanel(tabsEl, fixedEl, scrollEl) {
     <div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;">
       <div style="font-weight:700;color:var(--ink-soft);margin-bottom:4px;">⚡ 即時編譯流派技能</div>
       <div style="display:flex;flex-wrap:wrap;gap:4px;">
-        ${instances.map((i) => `<span class="mtag" style="display:inline-flex;align-items:center;padding:1.5px 7px;">${i.skill.name} ${Math.round(i.dmgMin)}–${Math.round(i.dmgMax)}傷 · 暴${i.critChance.toFixed(1)}% · CD ${i.cd.toFixed(2)}s · MP ${i.isChannel ? i.chanCost + '/跳' : i.manaCost}${i.validSupports.length ? ` (+${i.validSupports.length}輔)` : ''}</span>`).join('')}
+        ${instances.map((i) => `<span class="mtag" style="display:inline-flex;align-items:center;padding:1.5px 7px;${i.isAura ? 'border-color:rgba(255,217,102,0.45);color:#ffd97d;' : i.isGuard ? 'border-color:rgba(76,224,155,0.45);color:#69db7c;' : ''}">${fmtSkillSummary(i)}</span>`).join('')}
       </div>
     </div>
   `;
+
+  /* 立即繪製英雄＋實時武器外觀預覽畫布 */
+  const pvCanvas = $('equipWeaponPreview');
+  if (pvCanvas) {
+    const pctx = pvCanvas.getContext('2d');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    pvCanvas.width = Math.round(116 * dpr);
+    pvCanvas.height = Math.round(84 * dpr);
+    pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pctx.clearRect(0, 0, 116, 84);
+    const rg = pctx.createRadialGradient(58, 52, 6, 58, 52, 46);
+    rg.addColorStop(0, 'rgba(240, 185, 56, 0.22)');
+    rg.addColorStop(1, 'rgba(10, 14, 22, 0)');
+    pctx.fillStyle = rg;
+    pctx.fillRect(0, 0, 116, 84);
+    pctx.fillStyle = 'rgba(0,0,0,0.34)';
+    pctx.beginPath();
+    pctx.ellipse(58, 74, 24, 7, 0, 0, Math.PI * 2);
+    pctx.fill();
+    const hImg = getHeroFrame(hDef.spr, 'idle', 1);
+    if (hImg) {
+      const dh = 66;
+      const dw = dh * (hImg.naturalWidth / Math.max(1, hImg.naturalHeight));
+      pctx.drawImage(hImg, 58 - dw / 2, 76 - dh, dw, dh);
+    }
+    drawEquippedWeapons(pctx, {
+      x: 58,
+      y: 71,
+      face: 1,
+      state: 'Idle',
+      animT: world.t,
+      casting: null,
+      isChanneling: false,
+      mainItem: mainWpn,
+      offItem: offWpn,
+      scale: 0.85,
+    });
+  }
 
   fixedEl.querySelectorAll('[data-eqslot]').forEach((b) => {
     b.onclick = () => {
@@ -492,6 +568,7 @@ function renderEquipPanel(tabsEl, fixedEl, scrollEl) {
     unBtn.onclick = () => {
       playClick();
       unequipSlot(selectedEquipSlot);
+      if (selectedEquipSlot === '主手' || selectedEquipSlot === '副手') notifyWeaponSwapped(null);
       recompileBuild();
       renderActivePanel();
       syncHud();
@@ -519,6 +596,7 @@ function renderEquipPanel(tabsEl, fixedEl, scrollEl) {
       playClick();
       const it = S.bag.find((x) => x.id === Number(btn.dataset.equipid));
       if (it && equipItemToSlot(it, selectedEquipSlot)) {
+        if (selectedEquipSlot === '主手' || selectedEquipSlot === '副手') notifyWeaponSwapped(it);
         recompileBuild();
         renderActivePanel();
         syncHud();
@@ -623,12 +701,13 @@ function openGemDrawer(equipSlot, sockIdx) {
           <button id="btnCloseGemDrawer" class="btn small" type="button">✕</button>
         </div>
       </div>
-      <div style="display:flex;gap:5px;margin-top:7px;">
+      <div style="display:flex;gap:4px;margin-top:7px;flex-wrap:wrap;">
         ${[
           ['all', '全部'],
-          ['core', '核心 7+7'],
-          ['active', '19 招主動'],
-          ['support', '27 顆輔助'],
+          ['core', '核心精選'],
+          ['aura_guard', '🛡️ 光環／防禦'],
+          ['active', '⚔️ 攻擊主動'],
+          ['support', '💎 輔助石'],
         ].map(([k, lbl]) => `<button class="btn small ${gemFilter === k ? 'primary' : ''}" data-gf="${k}" type="button">${lbl}</button>`).join('')}
       </div>
     `;
@@ -655,25 +734,40 @@ function openGemDrawer(equipSlot, sockIdx) {
     const cards = [];
     if (gemFilter !== 'support') {
       Object.values(SKILLS).forEach((sk) => {
+        const isDef = !!(sk.isAura || sk.isGuard);
         if (gemFilter === 'core' && !sk.core) return;
+        if (gemFilter === 'aura_guard' && !isDef) return;
+        if (gemFilter === 'active' && isDef) return;
+
         const zhTags = sk.tags.map((t) => `［${tagZh(t)}］`).join('');
+        const roleBadge = sk.isAura
+          ? '<span class="legBadge" style="background:rgba(255,217,102,0.22);color:#ffd97d;border-color:rgba(255,217,102,0.5);">✦ 常駐光環</span>'
+          : sk.isGuard
+            ? '<span class="legBadge" style="background:rgba(76,224,155,0.2);color:#69db7c;border-color:rgba(76,224,155,0.45);">🛡️ 防禦守護</span>'
+            : sk.core
+              ? '<span class="legBadge">核心主動</span>'
+              : '<small style="color:var(--ink-soft)">主動技</small>';
+        const costTxt = sk.isAura
+          ? `保留 ${sk.reservePct}% 魔力`
+          : `MP ${sk.chanCost ? sk.chanCost + '/跳' : sk.mana}${sk.isGuard ? ` · CD ${sk.cd}s` : ''}`;
+
         cards.push(`
           <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <div>
-              <div style="font-weight:900;font-size:14.5px;">
-                <span class="disc" style="width:24px;height:24px;font-size:12px;background:${ELEM[sk.elem].color};margin-right:4px;">${sk.ch}</span>
-                ${sk.name} ${sk.core ? '<span class="legBadge">核心主動</span>' : '<small style="color:var(--ink-soft)">主動技</small>'}
+              <div style="font-weight:900;font-size:13.5px;display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+                <span class="disc" style="width:22px;height:22px;font-size:11px;background:${ELEM[sk.elem].color};">${sk.ch}</span>
+                <span>${sk.name}</span> ${roleBadge}
               </div>
-              <div style="font-size:11px;color:var(--accent);font-weight:800;margin-top:2px;">${zhTags} · MP ${sk.chanCost ? sk.chanCost + '/跳' : sk.mana}</div>
-              <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">${sk.desc}</div>
+              <div style="font-size:10.5px;color:${sk.isAura ? '#ffd97d' : sk.isGuard ? '#69db7c' : 'var(--accent)'};font-weight:700;margin-top:2px;">${zhTags} · ${costTxt}</div>
+              <div style="font-size:11.5px;color:var(--ink-soft);margin-top:2px;">${sk.desc}</div>
             </div>
-            <button class="btn primary small" data-putgem="${sk.key}" type="button">鑲嵌</button>
+            <button class="btn ${sk.isAura ? 'gold' : sk.isGuard ? 'teal' : 'primary'} small" data-putgem="${sk.key}" type="button">鑲嵌</button>
           </div>
         `);
       });
     }
 
-    if (gemFilter !== 'active') {
+    if (gemFilter !== 'active' && gemFilter !== 'aura_guard') {
       SUPPORTS.forEach((sup) => {
         if (gemFilter === 'core' && !sup.core) return;
         const reqTxt = sup.requiresTags.length
@@ -682,15 +776,15 @@ function openGemDrawer(equipSlot, sockIdx) {
         const matchInfo = groupActiveTags.length > 0 ? checkSupportMatch(sup, groupActiveTags) : { valid: true, reason: '' };
 
         cards.push(`
-          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${!matchInfo.valid ? 'opacity:0.68;' : ''}">
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${!matchInfo.valid ? 'opacity:0.65;' : ''}">
             <div>
-              <div style="font-weight:900;font-size:14px;">
+              <div style="font-weight:900;font-size:13.5px;">
                 💎 ${sup.name} ${sup.core ? '<span class="legBadge">核心輔助</span>' : '<small style="color:var(--teal)">輔助石</small>'}
               </div>
-              <div style="font-size:11px;font-weight:800;color:${matchInfo.valid ? 'var(--teal)' : 'var(--red)'};margin-top:2px;">
+              <div style="font-size:10.5px;font-weight:700;color:${matchInfo.valid ? 'var(--teal)' : 'var(--red)'};margin-top:2px;">
                 ${reqTxt} ${!matchInfo.valid ? `（同組主動技不符：${matchInfo.reason}，插入後會變灰）` : ''}
               </div>
-              <div style="font-size:12px;color:var(--ink-soft);margin-top:2px;">${sup.desc}</div>
+              <div style="font-size:11.5px;color:var(--ink-soft);margin-top:2px;">${sup.desc}</div>
             </div>
             <button class="btn teal small" data-putgem="${sup.key}" type="button">鑲嵌</button>
           </div>
@@ -715,18 +809,22 @@ function openGemDrawer(equipSlot, sockIdx) {
   paintDrawer();
 }
 
-/* 3. 第 7 階段：三環星座天賦盤（頂部三分支 Tab、中間縱向發光星座連線圖、底部固定節點詳情＋免費退點） */
+/* 3. 三環星座天賦盤（超大易撳星點＋再點即升級＋雙支解鎖核心＋下方快點列表＋單點退回！） */
 function renderConstellationPanel(tabsEl, fixedEl, scrollEl, footEl) {
-  $('sheetTitle').textContent = `✨ 三環星座天賦盤（可用星點：${freeTalentPoints()}）`;
+  const freePts = freeTalentPoints();
+  $('sheetTitle').textContent = `✨ 三環星座天賦盤（可用星點：${freePts}）`;
   tabsEl.classList.remove('hidden');
   fixedEl.classList.add('hidden');
   footEl.classList.remove('hidden');
 
-  tabsEl.innerHTML = CONSTELLATIONS.map((c) => `
-    <button class="sTab${c.key === selectedConstellation ? ' on' : ''}" data-ctree="${c.key}" type="button">
-      ${c.name}
-    </button>
-  `).join('');
+  tabsEl.innerHTML = CONSTELLATIONS.map((c) => {
+    const spent = c.nodes.reduce((sum, n) => sum + (S.talents[n.key] || 0), 0);
+    return `
+      <button class="sTab${c.key === selectedConstellation ? ' on' : ''}" data-ctree="${c.key}" type="button">
+        ${c.name}${spent > 0 ? ` (${spent})` : ''}
+      </button>
+    `;
+  }).join('');
   tabsEl.querySelectorAll('[data-ctree]').forEach((b) => {
     b.onclick = () => {
       playClick();
@@ -740,47 +838,143 @@ function renderConstellationPanel(tabsEl, fixedEl, scrollEl, footEl) {
   const tree = CONSTELLATIONS.find((x) => x.key === selectedConstellation) || CONSTELLATIONS[0];
   const nodeByKey = Object.fromEntries(tree.nodes.map((n) => [n.key, n]));
   if (!nodeByKey[selectedStarNodeKey]) selectedStarNodeKey = tree.nodes[0].key;
+
+  const isReqMet = (node) => {
+    if (!node.req) return true;
+    const reqs = Array.isArray(node.req) ? node.req : [node.req];
+    return reqs.some((rk) => (S.talents[rk] || 0) > 0);
+  };
+  const reqNamesText = (node) => {
+    if (!node.req) return '';
+    const reqs = Array.isArray(node.req) ? node.req : [node.req];
+    return reqs.map((rk) => nodeByKey[rk]?.name || rk).join(' 或 ');
+  };
+  const canRefundNode = (node) => {
+    const cur = S.talents[node.key] || 0;
+    if (cur <= 0) return false;
+    if (cur > 1) return true;
+    // 若降到 0 級，確認冇任何已點亮嘅下級星點係唯獨依賴佢
+    for (const child of tree.nodes) {
+      if ((S.talents[child.key] || 0) <= 0 || !child.req) continue;
+      const reqs = Array.isArray(child.req) ? child.req : [child.req];
+      if (!reqs.includes(node.key)) continue;
+      const stillSupported = reqs.some((rk) => rk !== node.key && (S.talents[rk] || 0) > 0);
+      if (!stillSupported) return false;
+    }
+    return true;
+  };
+
+  const allocateStar = (nodeKey, fillMax = false) => {
+    const node = nodeByKey[nodeKey];
+    if (!node || !isReqMet(node)) return false;
+    const cur = S.talents[nodeKey] || 0;
+    const pts = freeTalentPoints();
+    if (cur >= node.max || pts <= 0) return false;
+    const add = fillMax ? Math.min(node.max - cur, pts) : 1;
+    S.talents[nodeKey] = cur + add;
+    playClick();
+    saveGame();
+    recompileBuild();
+    renderActivePanel();
+    syncHud();
+    return true;
+  };
+
+  const refundStar = (nodeKey) => {
+    const node = nodeByKey[nodeKey];
+    if (!node || !canRefundNode(node)) return false;
+    S.talents[nodeKey] = Math.max(0, (S.talents[nodeKey] || 0) - 1);
+    playClick();
+    saveGame();
+    recompileBuild();
+    renderActivePanel();
+    syncHud();
+    return true;
+  };
+
   const selNode = nodeByKey[selectedStarNodeKey];
 
   const svgLines = tree.links.map(([aKey, bKey]) => {
     const a = nodeByKey[aKey];
     const b = nodeByKey[bKey];
-    const lit = (S.talents[aKey] || 0) > 0 && (S.talents[bKey] || 0) > 0;
-    return `<line x1="${a.x}%" y1="${a.y}%" x2="${b.x}%" y2="${b.y}%" stroke="${lit ? '#ffd166' : 'rgba(160,185,235,0.28)'}" stroke-width="${lit ? 3.5 : 2}" stroke-dasharray="${lit ? '' : '5,4'}" />`;
+    const aLit = (S.talents[aKey] || 0) > 0;
+    const bLit = (S.talents[bKey] || 0) > 0;
+    const bothLit = aLit && bLit;
+    const canReach = aLit && !bLit && freePts > 0;
+    const stroke = bothLit ? '#ffd166' : canReach ? 'rgba(94, 224, 138, 0.55)' : 'rgba(160,185,235,0.22)';
+    return `<line x1="${a.x}%" y1="${a.y}%" x2="${b.x}%" y2="${b.y}%" stroke="${stroke}" stroke-width="${bothLit ? 3.2 : 2}" stroke-dasharray="${bothLit ? '' : '5,4'}" />`;
   }).join('');
 
-  scrollEl.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+  renderScrollPreserved(scrollEl, () => `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;gap:6px;">
       <div>
-        <b style="color:${tree.color};font-size:15px;">${tree.name}</b>
-        <span style="font-size:12px;color:var(--ink-soft);margin-left:6px;">${tree.sub}</span>
+        <b style="color:${tree.color};font-size:14px;">${tree.name}</b>
+        <span style="font-size:11px;color:var(--ink-soft);margin-left:5px;">點選星點查看 · 再點直接升級</span>
       </div>
-      <button id="btnResetTalents" class="btn small" type="button" ${usedTalentPoints() === 0 ? 'disabled' : ''}>🔄 免費重置星盤</button>
+      <button id="btnResetTalents" class="btn small" type="button" ${usedTalentPoints() === 0 ? 'disabled' : ''}>🔄 重置</button>
     </div>
 
     <div class="constellationWrap">
-      <svg class="starSvg">
-        <circle cx="50%" cy="50%" r="135" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1.5" />
-        <circle cx="50%" cy="50%" r="85" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5" />
+      <svg class="starSvg" aria-hidden="true">
+        <circle cx="50%" cy="50%" r="142" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1.2" />
+        <circle cx="50%" cy="50%" r="88" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="1.2" />
         ${svgLines}
       </svg>
       ${tree.nodes.map((n) => {
         const lv = S.talents[n.key] || 0;
+        const reqOk = isReqMet(n);
+        const upgradable = reqOk && lv < n.max && freePts > 0;
+        const maxed = lv >= n.max;
         const cls = [
           'starNodeBtn',
           n.keystone ? 'keystone' : '',
           lv > 0 ? 'active' : '',
+          maxed ? 'maxed' : '',
+          upgradable ? 'canAlloc' : '',
+          !reqOk ? 'locked' : '',
           n.key === selectedStarNodeKey ? 'sel' : '',
         ].filter(Boolean).join(' ');
         return `
-          <button class="${cls}" style="left:${n.x}%;top:${n.y}%;border-color:${lv > 0 ? '#ffd166' : tree.color};" data-starnode="${n.key}" type="button">
-            <img src="${n.icon}" alt="" />
-            <span>${lv}/${n.max}</span>
+          <button class="${cls}" style="left:${n.x}%;top:${n.y}%;" data-starnode="${n.key}" type="button">
+            <span class="starOrb" style="border-color:${maxed ? '#ffd166' : upgradable ? '#5ee08a' : lv > 0 ? '#ffd166' : tree.color};">
+              <img src="${n.icon}" alt="" />
+              ${upgradable ? '<i class="starPlus">+</i>' : ''}
+            </span>
+            <span class="starLabel">${n.name.replace('核心 · ', '★')}</span>
+            <span class="starLv">${lv}/${n.max}</span>
           </button>
         `;
       }).join('')}
     </div>
-  `;
+
+    <!-- 超好撳快捷星辰清單（手機單手一撳即升／退點！） -->
+    <div class="starQuickList">
+      ${tree.nodes.map((n) => {
+        const lv = S.talents[n.key] || 0;
+        const reqOk = isReqMet(n);
+        const upgradable = reqOk && lv < n.max && freePts > 0;
+        const refundable = canRefundNode(n);
+        return `
+          <div class="starRow${n.key === selectedStarNodeKey ? ' sel' : ''}${!reqOk ? ' locked' : ''}" data-starselect="${n.key}">
+            <img class="starRowIcon" src="${n.icon}" alt="" />
+            <div class="starRowBody">
+              <div class="starRowTop">
+                <b>${n.name}</b>
+                <span class="starRowLv ${lv >= n.max ? 'max' : ''}">${lv}/${n.max}</span>
+              </div>
+              <div class="starRowDesc">${n.desc}</div>
+            </div>
+            <div class="starRowActs">
+              ${refundable ? `<button class="btn small starActBtn" data-starminus="${n.key}" type="button" title="退回 1 點">－</button>` : ''}
+              <button class="btn small ${upgradable ? 'primary' : ''} starActBtn" data-starplus="${n.key}" type="button" ${upgradable ? '' : 'disabled'}>
+                ${lv >= n.max ? '已滿' : '＋升'}
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `);
 
   $('btnResetTalents').onclick = () => {
     playClick();
@@ -791,44 +985,78 @@ function renderConstellationPanel(tabsEl, fixedEl, scrollEl, footEl) {
     syncHud();
   };
 
+  /* 點星點：未選中→選中；已選中且可升級→直接升級 +1！ */
   scrollEl.querySelectorAll('[data-starnode]').forEach((b) => {
     b.onclick = () => {
-      playClick();
-      selectedStarNodeKey = b.dataset.starnode;
-      renderActivePanel();
+      const k = b.dataset.starnode;
+      if (selectedStarNodeKey === k) {
+        if (!allocateStar(k, false)) {
+          playClick();
+          renderActivePanel();
+        }
+      } else {
+        playClick();
+        selectedStarNodeKey = k;
+        renderActivePanel();
+      }
     };
   });
 
-  /* 底部固定節點詳情（一撳即點亮，唔使上落捲動！） */
+  scrollEl.querySelectorAll('[data-starselect]').forEach((row) => {
+    row.onclick = (e) => {
+      if (e.target.closest('button')) return;
+      playClick();
+      selectedStarNodeKey = row.dataset.starselect;
+      renderActivePanel();
+    };
+  });
+  scrollEl.querySelectorAll('[data-starplus]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      selectedStarNodeKey = btn.dataset.starplus;
+      allocateStar(btn.dataset.starplus, false);
+    };
+  });
+  scrollEl.querySelectorAll('[data-starminus]').forEach((btn) => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      selectedStarNodeKey = btn.dataset.starminus;
+      refundStar(btn.dataset.starminus);
+    };
+  });
+
+  /* 底部固定選中星點詳情＋一鍵升級／點滿／退回 */
   const curLv = S.talents[selNode.key] || 0;
-  const reqNode = selNode.req ? nodeByKey[selNode.req] : null;
-  const reqMet = !reqNode || (S.talents[reqNode.key] || 0) > 0;
-  const canAlloc = curLv < selNode.max && freeTalentPoints() > 0 && reqMet;
+  const reqMet = isReqMet(selNode);
+  const canAlloc = curLv < selNode.max && freePts > 0 && reqMet;
+  const canMax = canAlloc && selNode.max - curLv > 1 && freePts > 1;
+  const canRef = canRefundNode(selNode);
 
   footEl.innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
-      <div style="flex:1;min-width:0;">
-        <div style="font-weight:900;font-size:15px;">
-          ${selNode.name} <span class="legBadge">等級 ${curLv}/${selNode.max}</span>
+    <div style="display:flex;flex-direction:column;gap:7px;">
+      <div>
+        <div style="font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;">
+          <span>${selNode.name} <span class="legBadge">等級 ${curLv}/${selNode.max}</span></span>
+          <span style="font-size:11px;color:var(--gold);font-weight:700;">剩餘 ${freePts} 星點</span>
         </div>
-        <div style="font-size:12.5px;margin-top:2px;">${selNode.desc}</div>
-        ${!reqMet ? `<div style="font-size:11.5px;color:var(--red);font-weight:800;">需要先點亮前置星辰：${reqNode.name}</div>` : ''}
+        <div style="font-size:11.5px;color:var(--ink-soft);margin-top:2px;">${selNode.desc}</div>
+        ${!reqMet ? `<div style="font-size:11px;color:var(--red);font-weight:700;margin-top:2px;">🔒 需先點亮前置：${reqNamesText(selNode)}</div>` : ''}
       </div>
-      <button id="btnAllocStar" class="btn primary" type="button" ${canAlloc ? '' : 'disabled'}>
-        ✨ 點亮星辰
-      </button>
+      <div style="display:flex;gap:6px;">
+        <button id="btnAllocStar" class="btn primary" style="flex:1;" type="button" ${canAlloc ? '' : 'disabled'}>
+          ${curLv >= selNode.max ? '★ 已達滿級' : '✨ 升級 (+1)'}
+        </button>
+        ${canMax ? `<button id="btnAllocMax" class="btn gold" type="button">⚡ 點滿</button>` : ''}
+        ${canRef ? `<button id="btnRefundStar" class="btn" type="button">↩️ 退1點</button>` : ''}
+      </div>
     </div>
   `;
 
-  $('btnAllocStar').onclick = () => {
-    if (!canAlloc) return;
-    playClick();
-    S.talents[selNode.key] = (S.talents[selNode.key] || 0) + 1;
-    saveGame();
-    recompileBuild();
-    renderActivePanel();
-    syncHud();
-  };
+  $('btnAllocStar').onclick = () => allocateStar(selNode.key, false);
+  const maxBtn = $('btnAllocMax');
+  if (maxBtn) maxBtn.onclick = () => allocateStar(selNode.key, true);
+  const refBtn = $('btnRefundStar');
+  if (refBtn) refBtn.onclick = () => refundStar(selNode.key);
 }
 
 /* 4. 洗裝工坊與 12 塊傳奇碎片保底自選兌換面板 */

@@ -9,6 +9,7 @@ import { HEROES, FRIEND_MAP, PUZZLE_RUNES } from './data/world.js';
 import { S, rnd, irnd, clamp, pick, fmt, makeLegendary, generateRandomItem, saveGame } from './state.js';
 import { world, recompileBuild } from './combat.js';
 import { playHit, playLegendaryDrop, playLevelUp } from './audio.js';
+import { drawEquippedWeapons } from './weaponVisuals.js';
 
 let dg = null;
 let dgCanvas = null;
@@ -315,8 +316,10 @@ function dgCastPlayerSkill() {
   const pl = dg.player;
   if (pl.atkT > 0) return;
 
-  /* 優先揀夠 MP 嘅插槽技能施放，真正統一流派構築！ */
-  const inst = instances.find((i) => pl.mp >= (i.isChannel ? i.chanCost : i.manaCost)) || instances[0];
+  /* 優先揀夠 MP 嘅攻擊插槽技能施放，真正統一流派構築！ */
+  const atkList = instances.filter((i) => !i.isAura && !i.isGuard);
+  const pool = atkList.length ? atkList : instances;
+  const inst = pool.find((i) => pl.mp >= (i.isChannel ? i.chanCost : i.manaCost)) || pool[0];
   if (!inst) return;
   const cost = inst.isChannel ? inst.chanCost : inst.manaCost;
   if (pl.mp < cost) {
@@ -719,7 +722,7 @@ function drawDungeon() {
     c.fillText(`${f?.name}·${m.role}`, m.x, m.y - 60);
   }
 
-  /* 玩家英雄真圖精靈 */
+  /* 玩家英雄真圖精靈＋實時神兵外觀 */
   const hDef = HEROES[S.hero] || HEROES[0];
   const pImg = getHeroFrame(hDef.spr, player.moving ? 'run' : 'idle', (Math.floor(dg.t * 10) % 4) + 1);
   if (pImg) {
@@ -731,6 +734,18 @@ function drawDungeon() {
     c.drawImage(pImg, -pw / 2, -ph, pw, ph);
     c.restore();
   }
+  drawEquippedWeapons(c, {
+    x: player.x,
+    y: player.y,
+    face: player.face,
+    state: player.moving ? 'Move' : 'Idle',
+    animT: dg.t,
+    casting: player.atkT > 0.08 ? { phase: 'rec', t: 0.1, dur: 0.2 } : null,
+    isChanneling: false,
+    mainItem: S.equipped['主手'] || null,
+    offItem: S.equipped['副手'] || null,
+    scale: 0.96,
+  });
 
   /* 光束與加色 VFX */
   c.save();

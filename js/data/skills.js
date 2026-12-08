@@ -11,6 +11,7 @@ export const ELEM = {
   ice:    { key: 'ice',    name: '冰冷', color: '#4fc3e8', hitVfx: 'hit-ice',       tag: 'Cold' },
   bolt:   { key: 'bolt',   name: '閃電', color: '#f5c527', hitVfx: 'hit-lightning', tag: 'Lightning' },
   poison: { key: 'poison', name: '劇毒', color: '#7bc950', hitVfx: 'hit-poison',    tag: 'Poison' },
+  holy:   { key: 'holy',   name: '神聖', color: '#ffd966', hitVfx: 'hit-holy',      tag: 'Holy' },
   arcane: { key: 'arcane', name: '秘法', color: '#ff8ac2', hitVfx: 'hit-holy',      tag: 'Arcane' },
   void:   { key: 'void',   name: '虛空', color: '#a46bff', hitVfx: 'hit-dark',      tag: 'Void' },
 };
@@ -33,6 +34,8 @@ export const TAG_ZH = {
   Channeling: '引導',
   Ground: '地面',
   Duration: '持續',
+  Aura: '光環',
+  Guard: '防禦',
 };
 
 export function tagZh(tag) {
@@ -44,6 +47,7 @@ export const ARCHETYPES = {
   Melee_Swing:  { name: '近戰揮擊', wind: 0.15, rec: 0.13 },
   Cast_Forward: { name: '向前施放', wind: 0.18, rec: 0.15 },
   Cast_Ground:  { name: '地面施放', wind: 0.22, rec: 0.17 },
+  Instant_Buff: { name: '瞬發守護', wind: 0.06, rec: 0.06 },
 };
 
 export const HERO_STATE_ZH = {
@@ -56,7 +60,7 @@ export const HERO_STATE_ZH = {
 
 export const WEAPON_BASE_DMG = 32;
 
-/* 19 招主動技能（核心 7 招排最前，方便玩家喺抽屜一開即見） */
+/* 25 招主動技能（核心 7 攻擊＋6 招光環／防禦守護＋12 擴充技） */
 export const SKILLS = {
   /* ---- 第 3 階段正規核心 7 招 ---- */
   endlessspin: {
@@ -107,6 +111,53 @@ export const SKILLS = {
     arch: 'Cast_Forward', vfx: 'slashwave', plane: 'proj',
     dmgMin: 14, dmgMax: 20, baseCrit: 7, cd: 0.98, range: 270, proj: true, count: 5, fanSpread: 0.62, projSpeed: 430, mana: 8,
     desc: '向前方扇形齊射 5 把幻影飛刀，每把造成 14–20 物理傷害（基礎暴擊 7%）。',
+  },
+
+  /* ---- 光環與防禦守護體系（6 招全新技能） ---- */
+  holyaegis: {
+    key: 'holyaegis', ch: '庇', name: '聖光庇護光環', core: true, isAura: true,
+    elem: 'holy', tags: ['Aura', 'Guard', 'Holy', 'AoE'],
+    arch: 'Instant_Buff', vfx: 'holyring', plane: 'aura',
+    reservePct: 20, cd: 0.6, range: 135, mana: 0,
+    dmgRedPct: 16, hpRegenPct: 0.03, auraSlow: 0.15,
+    desc: '【常駐光環 · 保留 20% 魔力】腳下展開聖光法陣：承受傷害 -16% Less、每秒回復 3% 最大生命，並令周圍敵人緩速 15%。可食［光環增幅］［魔力節約］輔助！',
+  },
+  wrathstorm: {
+    key: 'wrathstorm', ch: '昂', name: '狂雷激昂光環', core: true, isAura: true,
+    elem: 'bolt', tags: ['Aura', 'Lightning', 'Spell', 'AoE'],
+    arch: 'Instant_Buff', vfx: 'chainlightning', plane: 'aura',
+    reservePct: 22, cd: 0.6, range: 175, mana: 0, dmgMin: 16, dmgMax: 28,
+    speedInc: 18, critFlat: 3.5, zapInterval: 1.45,
+    desc: '【常駐光環 · 保留 22% 魔力】展開蒼金雷域：攻速與施法速度 +18%、基礎暴擊率 +3.5%，並每 1.45 秒自動劈出雷電打擊身邊敵人！',
+  },
+  frostward: {
+    key: 'frostward', ch: '冰', name: '冰晶守護光環', isAura: true,
+    elem: 'ice', tags: ['Aura', 'Guard', 'Cold', 'AoE'],
+    arch: 'Instant_Buff', vfx: 'frostring', plane: 'aura',
+    reservePct: 20, cd: 0.6, range: 130, mana: 0,
+    shieldTickPct: 0.12, shieldCapPct: 0.24, shieldInterval: 3.8, chillReflect: 0.4,
+    desc: '【常駐光環 · 保留 20% 魔力】每 3.8 秒自動補充等同 12% 最大生命嘅寒冰護盾（上限 24%），近身攻擊你嘅敵人即被冰霜反噬減速 40%！',
+  },
+  ironbarrier: {
+    key: 'ironbarrier', ch: '盾', name: '鋼鐵聖盾', core: true, isGuard: true,
+    elem: 'holy', tags: ['Guard', 'Physical', 'Duration', 'AoE'],
+    arch: 'Instant_Buff', vfx: 'holyring', plane: 'guard',
+    cd: 7.5, range: 130, mana: 12, buffDur: 4.5, shieldPct: 0.32, guardRedPct: 20, dmgMin: 24, dmgMax: 36,
+    desc: '【主動防禦】瞬發展開等同 32% 最大生命嘅鋼鐵護盾（4.5 秒），期間減傷 20% Less，護盾期間受擊自動釋放鋼鐵震波反擊周圍敵人！',
+  },
+  healinglight: {
+    key: 'healinglight', ch: '癒', name: '晨光治癒陣', core: true, isGuard: true,
+    elem: 'holy', tags: ['Guard', 'Holy', 'Spell', 'AoE', 'Ground', 'Duration'],
+    arch: 'Instant_Buff', vfx: 'holyring', plane: 'guard',
+    cd: 8.0, range: 135, mana: 14, healInstantPct: 0.28, groundDur: 4.5, healTickPct: 0.06, mpTick: 6, dmgMin: 14, dmgMax: 22,
+    desc: '【主動防禦／治療】立即回復 28% 最大生命，並喺原地展開 4.5 秒神聖法陣：每秒回復 6% 生命＋6 魔力，同時以聖光淨化灼傷陣內魔物！',
+  },
+  warshout: {
+    key: 'warshout', ch: '吼', name: '不屈戰吼', isGuard: true,
+    elem: 'phys', tags: ['Guard', 'Attack', 'Physical', 'AoE', 'Duration'],
+    arch: 'Instant_Buff', vfx: 'slashwave', plane: 'guard',
+    cd: 7.0, range: 165, mana: 10, buffDur: 5.0, stunDur: 1.4, moreDmgPct: 25, moveIncPct: 20, bonusLeech: 0.03, dmgMin: 18, dmgMax: 28,
+    desc: '【主動戰吼】震撼四周擊退並暈眩敵人 1.4 秒，獲得 5 秒「戰意沸騰」：全傷害 +25% More、移速 +20%、生命偷取 +3%！',
   },
 
   /* ---- 擴充技能庫 12 招（全部保留並存） ---- */
@@ -196,9 +247,9 @@ export const SKILLS = {
   },
 };
 
-/* 27 顆輔助石（核心 7 顆排頭；多標籤要求一律任一符合 any-match） */
+/* 30 顆輔助石（核心 9 顆含光環防禦輔助＋擴充 21 顆；多標籤一律任一符合 any-match） */
 export const SUPPORTS = [
-  /* ---- 第 3 階段核心 7 顆 ---- */
+  /* ---- 核心輔助石 ---- */
   { key: 'critcharge',  core: true, requiresTags: ['Attack', 'Spell'], name: '暴擊充能', desc: '基礎暴擊率 +2.5%，暴擊傷害 +45%' },
   { key: 'hastecast',   core: true, requiresTags: ['Attack', 'Spell'], name: '急速施放', desc: '攻擊與施法速度 +25%（Increased）' },
   { key: 'multisplit',  core: true, requiresTags: ['Projectile'],      name: '多重分裂', desc: '額外投射物 +2，總傷害 −20%（Less）' },
@@ -206,8 +257,11 @@ export const SUPPORTS = [
   { key: 'chainbounce', core: true, requiresTags: ['Projectile', 'Chaining'], name: '連鎖彈跳', desc: '額外連鎖彈跳 +2，總傷害 −15%（Less）' },
   { key: 'frostpierce', core: true, requiresTags: ['Cold'],            name: '極寒穿透', desc: '［冰冷］傷害 +25% More，無視 20% 冰抗' },
   { key: 'elemfocus',   core: true, requiresTags: ['Fire', 'Cold', 'Lightning'], name: '元素聚能', desc: '元素總傷害 +35% More，無法造成異常減速／中毒' },
+  { key: 'auraboost',   core: true, requiresTags: ['Aura', 'Guard'],   name: '光環增幅', desc: '［光環／防禦］技能嘅護盾、回血、減傷與增益效果 +35%' },
+  { key: 'manasaver',   core: true, requiresTags: [],                  name: '魔力節約', desc: '技能耗魔與光環魔力保留 -25%，冷卻縮減 10% Less', manaMul: 0.75 },
 
-  /* ---- 擴充輔助庫 20 顆 ---- */
+  /* ---- 擴充輔助庫 ---- */
+  { key: 'endureplus',  requiresTags: ['Duration', 'Guard'], name: '延時堅守', desc: '防禦／法陣／戰吼持續時間 +40%，期間每秒額外回復 1.5% 生命' },
   { key: 'split',       requiresTags: ['Projectile'], name: '分裂',       desc: '投射物 +2，總傷害 −22%（Less）' },
   { key: 'fork',        requiresTags: ['Projectile'], name: '叉射',       desc: '投射物命中後分裂叉射附近目標（55% 傷害）' },
   { key: 'pierce',      requiresTags: ['Projectile'], name: '穿透',       desc: '穿透目標 +2，傷害 +12% Increased' },

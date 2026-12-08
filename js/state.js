@@ -302,8 +302,8 @@ export function resetStarterState(sandboxMode = true) {
     id: ++itemSeq, name: '旅人布衣', slot: '胸甲', rarity: 1,
     affixes: rollAffixes(1, 0),
   };
-  attachSockets(starterChest, 3, [[0, 1, 2]]);
-  starterChest.socketedGems = ['thunderchain', 'chainbounce', null];
+  attachSockets(starterChest, 3, [[0, 1], [2]]);
+  starterChest.socketedGems = ['thunderchain', 'chainbounce', 'holyaegis'];
   S.equipped['胸甲'] = starterChest;
 
   if (sandboxMode) {

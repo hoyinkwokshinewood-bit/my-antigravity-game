@@ -15,6 +15,7 @@ import {
 } from './state.js';
 import { compileAllEquippedSkills, compileSkillInstance } from './pipeline.js';
 import { playHit, playLegendaryDrop, playRareDrop, playLevelUp } from './audio.js';
+import { drawEquippedWeapons, getWeaponBadgeLabel } from './weaponVisuals.js';
 
 const WORLD_W = 1920;
 const WORLD_H = 1280;
@@ -253,6 +254,7 @@ export const world = {
   portal: null,
   projectiles: [],
   groundZones: [],
+  healZones: [],
   vfxList: [],
   hitSparks: [],
   beams: [],
@@ -292,6 +294,7 @@ export const heroEnt = {
   maxHp: 150,
   mp: 64,
   maxMp: 64,
+  reservedMp: 0,
   shield: 0,
   shieldT: 0,
 
@@ -299,6 +302,7 @@ export const heroEnt = {
   animT: 0,
   hitT: 0,
   deadT: 0,
+  weaponSwapT: 0,
 
   /* 前後搖與引導狀態 */
   casting: null, // { inst, phase: 'wind'|'rec', t, dur, targetX, targetY }
@@ -306,6 +310,19 @@ export const heroEnt = {
   channelTickT: 0,
   channelDur: 0,
   shadowBootT: 0,
+
+  /* 光環與防禦守護狀態 */
+  activeAuras: new Set(),
+  wrathZapT: 0.9,
+  frostWardT: 1.5,
+  ironBarrierT: 0,
+  ironBarrierRed: 0,
+  ironBarrierInst: null,
+  warshoutT: 0,
+  warshoutMore: 0,
+  warshoutMoveInc: 0,
+  warshoutLeech: 0,
+  endureRegenT: 0,
 
   /* 28 傳奇狀態追蹤 */
   skullStacks: 0,
@@ -331,13 +348,43 @@ export const heroEnt = {
   petFace: 1,
 };
 
+export function getActiveAuraInstances() {
+  if (!world.compiled) return [];
+  return world.compiled.instances.filter((i) => i.isAura && heroEnt.activeAuras.has(i.id));
+}
+
+function recomputeReservedMp() {
+  let pct = 0;
+  for (const a of getActiveAuraInstances()) {
+    pct += a.reservePct || 20;
+  }
+  pct = Math.min(75, pct);
+  heroEnt.reservedMp = Math.round((heroEnt.maxMp * pct) / 100);
+  const availCap = Math.max(10, heroEnt.maxMp - heroEnt.reservedMp);
+  if (heroEnt.mp > availCap) heroEnt.mp = availCap;
+}
+
+export function notifyWeaponSwapped(item) {
+  heroEnt.weaponSwapT = 0.55;
+  if (item) {
+    spawnFloatText(heroEnt.x, heroEnt.y - 62, `⚔️ 換武：${getWeaponBadgeLabel(item)}`, '#ffd97d', 13, false);
+  }
+}
+
 export function recompileBuild() {
   world.compiled = compileAllEquippedSkills();
   const cs = world.compiled.charStats;
   heroEnt.maxHp = cs.maxHp;
   heroEnt.maxMp = cs.maxMp;
   heroEnt.hp = clamp(heroEnt.hp, 1, heroEnt.maxHp);
-  heroEnt.mp = clamp(heroEnt.mp, 0, heroEnt.maxMp);
+
+  /* 移除已拔除嘅光環實例 */
+  const validIds = new Set(world.compiled.instances.map((i) => i.id));
+  for (const aid of [...heroEnt.activeAuras]) {
+    if (!validIds.has(aid)) heroEnt.activeAuras.delete(aid);
+  }
+  recomputeReservedMp();
+  heroEnt.mp = clamp(heroEnt.mp, 0, Math.max(10, heroEnt.maxMp - heroEnt.reservedMp));
 
   if (heroEnt.channelInst) {
     const stillHas = world.compiled.instances.find((i) => i.id === heroEnt.channelInst.id);
@@ -403,6 +450,7 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   world.dyingMonsters = [];
   world.projectiles = [];
   world.groundZones = [];
+  world.healZones = [];
   world.vfxList = [];
   world.hitSparks = [];
   world.beams = [];
@@ -581,11 +629,46 @@ export function castTriggered(inst, originX, originY, targetEnt = null, dmgScale
   });
 }
 
-/* 玩家主動／引導觸發施放入口 */
+/* 玩家主動／引導／光環／防禦技能觸發施放入口 */
 export function tryActivateSkill(inst) {
   if (!inst || heroEnt.state === 'Dead') return false;
 
-  /* 引導技能採開關制 */
+  /* 1. 常駐光環：開關制＋魔力保留（唔打斷攻擊或引導！） */
+  if (inst.isAura) {
+    if (heroEnt.activeAuras.has(inst.id)) {
+      heroEnt.activeAuras.delete(inst.id);
+      recomputeReservedMp();
+      spawnFloatText(heroEnt.x, heroEnt.y - 54, `關閉 ${inst.skill.name}`, '#a3b2bc', 12);
+      return true;
+    }
+    const curPct = getActiveAuraInstances().reduce((sum, a) => sum + (a.reservePct || 20), 0);
+    if (curPct + (inst.reservePct || 20) > 80) {
+      spawnFloatText(heroEnt.x, heroEnt.y - 54, '魔力保留上限不足', '#ff8787', 12);
+      return false;
+    }
+    heroEnt.activeAuras.add(inst.id);
+    recomputeReservedMp();
+    spawnVfx(inst.skill.vfx || 'holyring', heroEnt.x, heroEnt.y, inst.radius * 0.75, 0.45, 'disc', false);
+    spawnFloatText(heroEnt.x, heroEnt.y - 58, `✨ 開啟 ${inst.skill.name}`, inst.elemColor, 13, false);
+    return true;
+  }
+
+  /* 2. 主動防禦／治癒／戰吼技能：瞬發唔卡手、唔打斷引導！ */
+  if (inst.isGuard) {
+    const cdLeft = world.cooldowns.get(inst.id) || 0;
+    if (cdLeft > 0) return false;
+    const freeBySilent = heroEnt.silentReady;
+    const needMp = freeBySilent ? 0 : inst.manaCost;
+    if (heroEnt.mp < needMp) return false;
+    heroEnt.mp -= needMp;
+    spendMpHook(needMp);
+    if (freeBySilent) heroEnt.silentReady = false;
+    world.cooldowns.set(inst.id, inst.cd);
+    executeGuardSkill(inst);
+    return true;
+  }
+
+  /* 3. 引導技能採開關制 */
   if (inst.isChannel) {
     if (heroEnt.channelInst && heroEnt.channelInst.id === inst.id) {
       stopChanneling();
@@ -600,7 +683,7 @@ export function tryActivateSkill(inst) {
     return true;
   }
 
-  /* 一般主動技能檢查冷卻與前搖中 */
+  /* 4. 一般主動攻擊技能檢查冷卻與前搖中 */
   const cdLeft = world.cooldowns.get(inst.id) || 0;
   if (cdLeft > 0) return false;
   if (heroEnt.casting && heroEnt.casting.phase === 'wind') return false;
@@ -631,6 +714,66 @@ export function tryActivateSkill(inst) {
   };
   if (freeBySilent) heroEnt.silentReady = false;
   return true;
+}
+
+/* 執行主動防禦／治癒／戰吼技能效果 */
+function executeGuardSkill(inst) {
+  const sk = inst.skill;
+  const eff = inst.auraEffectMul || 1.0;
+  const dMul = inst.durMul || 1.0;
+
+  if (sk.key === 'ironbarrier') {
+    const shVal = Math.round(heroEnt.maxHp * (sk.shieldPct || 0.32) * eff);
+    const dur = (sk.buffDur || 4.5) * dMul;
+    heroEnt.shield = Math.max(heroEnt.shield, shVal);
+    heroEnt.shieldT = Math.max(heroEnt.shieldT, dur);
+    heroEnt.ironBarrierT = dur;
+    heroEnt.ironBarrierRed = Math.min(0.45, ((sk.guardRedPct || 20) * eff) / 100);
+    heroEnt.ironBarrierInst = inst;
+    if (inst.hasEndureRegen) heroEnt.endureRegenT = Math.max(heroEnt.endureRegenT, dur);
+    spawnVfx('holyring', heroEnt.x, heroEnt.y, inst.radius, 0.5, 'disc', false);
+    spawnFloatText(heroEnt.x, heroEnt.y - 60, `🛡️ 鋼鐵聖盾 +${fmt(shVal)}`, '#ffd966', 14, true);
+  } else if (sk.key === 'healinglight') {
+    const instantHeal = Math.round(heroEnt.maxHp * (sk.healInstantPct || 0.28) * eff);
+    const dur = (sk.groundDur || 4.5) * dMul;
+    heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + instantHeal);
+    if (inst.hasEndureRegen) heroEnt.endureRegenT = Math.max(heroEnt.endureRegenT, dur);
+    world.healZones.push({
+      x: heroEnt.x,
+      y: heroEnt.y,
+      r: inst.radius,
+      t: 0,
+      dur,
+      tickT: 0.45,
+      inst,
+      healPct: (sk.healTickPct || 0.06) * eff,
+      mpTick: Math.round((sk.mpTick || 6) * eff),
+    });
+    if (world.healZones.length > 4) world.healZones.shift();
+    spawnVfx('holyring', heroEnt.x, heroEnt.y, inst.radius, 0.55, 'disc', false);
+    spawnFloatText(heroEnt.x, heroEnt.y - 58, `✨ 聖癒 +${fmt(instantHeal)}`, '#5ee08a', 14.5, true);
+  } else if (sk.key === 'warshout') {
+    const dur = (sk.buffDur || 5.0) * dMul;
+    heroEnt.warshoutT = dur;
+    heroEnt.warshoutMore = ((sk.moreDmgPct || 25) * eff) / 100;
+    heroEnt.warshoutMoveInc = ((sk.moveIncPct || 20) * eff) / 100;
+    heroEnt.warshoutLeech = (sk.bonusLeech || 0.03) * eff;
+    if (inst.hasEndureRegen) heroEnt.endureRegenT = Math.max(heroEnt.endureRegenT, dur);
+    spawnVfx('slashwave', heroEnt.x, heroEnt.y, inst.radius, 0.48, 'disc', false);
+    addScreenShake(4.5, 0.2);
+    for (const m of world.monsters) {
+      if (m.hp <= 0) continue;
+      const d = Math.hypot(m.x - heroEnt.x, m.y - heroEnt.y);
+      if (d <= inst.radius + m.r) {
+        const ang = Math.atan2(m.y - heroEnt.y, m.x - heroEnt.x);
+        m.kbX += Math.cos(ang) * (m.isBoss ? 55 : 210);
+        m.kbY += Math.sin(ang) * (m.isBoss ? 55 : 210);
+        m.stunT = Math.max(m.stunT, (m.isBoss ? 0.55 : (sk.stunDur || 1.4)) * eff);
+        dealSkillDamage(m, inst, 0.85, 1);
+      }
+    }
+    spawnFloatText(heroEnt.x, heroEnt.y - 62, '🔥 戰意沸騰！', '#ff922b', 15, true);
+  }
 }
 
 function stopChanneling() {
@@ -965,7 +1108,17 @@ function dealSkillDamage(target, inst, extraMore = 1.0, triggerDepth = 0) {
     }
   }
 
-  const isCrit = Math.random() * 100 < inst.critChance;
+  /* 戰吼「戰意沸騰」全傷 More 加成 */
+  if (heroEnt.warshoutT > 0 && heroEnt.warshoutMore > 0) {
+    raw *= 1 + heroEnt.warshoutMore;
+  }
+
+  /* 狂雷激昂光環基礎暴擊率加成 */
+  let bonusCrit = 0;
+  for (const a of getActiveAuraInstances()) {
+    if (a.skill.critFlat) bonusCrit += a.skill.critFlat * (a.auraEffectMul || 1);
+  }
+  const isCrit = Math.random() * 100 < Math.min(98, inst.critChance + bonusCrit);
   if (isCrit) raw *= inst.critMult;
 
   /* 血誓腰帶：近戰暴擊燃燒 1% 最大生命換 +30% More */
@@ -988,9 +1141,10 @@ function dealSkillDamage(target, inst, extraMore = 1.0, triggerDepth = 0) {
     target.hp -= finalDmg;
   }
 
-  /* 吸血回復 */
-  if (inst.leech > 0) {
-    heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + finalDmg * inst.leech);
+  /* 吸血回復（疊加戰吼吸血） */
+  const totalLeech = inst.leech + (heroEnt.warshoutT > 0 ? heroEnt.warshoutLeech : 0);
+  if (totalLeech > 0) {
+    heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + finalDmg * totalLeech);
   }
 
   /* 異常狀態（若無元素聚能封印） */
@@ -1261,7 +1415,7 @@ export function pickupLoot(loot, silent = false) {
   }
 }
 
-/* 英雄受傷（含阿嶽反傷、荊棘壁壘、不屈重甲護盾、影縫斗篷脫險、分擔胸甲寵物擋死） */
+/* 英雄受傷（含光環減傷、鋼鐵聖盾反震、冰晶緩速反噬、阿嶽反傷、荊棘壁壘、不屈重甲、影縫斗篷、分擔胸甲） */
 function damageHero(rawDmg, attacker) {
   if (heroEnt.state === 'Dead') return;
   const cs = world.compiled.charStats;
@@ -1271,8 +1425,21 @@ function damageHero(rawDmg, attacker) {
     oathMul = Math.pow(0.97, heroEnt.oathStacks);
   }
 
-  let dmg = Math.max(1, Math.round(rawDmg * cs.dmgTakenMul * oathMul));
+  /* 聖光庇護光環與鋼鐵聖盾減傷 */
+  let guardMul = 1.0;
+  let frostReflect = 0;
+  for (const a of getActiveAuraInstances()) {
+    const eff = a.auraEffectMul || 1;
+    if (a.skill.dmgRedPct) guardMul *= Math.max(0.4, 1 - (a.skill.dmgRedPct * eff) / 100);
+    if (a.skill.chillReflect) frostReflect = Math.max(frostReflect, Math.min(0.65, a.skill.chillReflect * eff));
+  }
+  if (heroEnt.ironBarrierT > 0 && heroEnt.ironBarrierRed > 0) {
+    guardMul *= 1 - heroEnt.ironBarrierRed;
+  }
 
+  let dmg = Math.max(1, Math.round(rawDmg * cs.dmgTakenMul * oathMul * guardMul));
+
+  const hadBarrier = heroEnt.ironBarrierT > 0 && heroEnt.shield > 0;
   if (heroEnt.shield > 0) {
     const absorbed = Math.min(heroEnt.shield, dmg);
     heroEnt.shield -= absorbed;
@@ -1280,6 +1447,19 @@ function damageHero(rawDmg, attacker) {
   }
   heroEnt.hp -= dmg;
   heroEnt.hitT = 0.22;
+
+  /* 冰晶守護光環：受擊寒霜反噬減速攻擊者 */
+  if (attacker && attacker.hp > 0 && frostReflect > 0) {
+    attacker.slowT = Math.max(attacker.slowT, 2.2);
+    attacker.slowPct = Math.max(attacker.slowPct, frostReflect);
+  }
+
+  /* 鋼鐵聖盾：護盾期間受擊自動釋放鋼鐵震波反擊 */
+  if (hadBarrier && heroEnt.ironBarrierInst && checkAndUseIcd('ironbarrier_retal', 0.65)) {
+    const bInst = heroEnt.ironBarrierInst;
+    spawnVfx('holyring', heroEnt.x, heroEnt.y, bInst.radius * 0.9, 0.34, 'disc', false);
+    damageArea(heroEnt.x, heroEnt.y, bInst.radius, bInst, bInst.auraEffectMul || 1.0, 1);
+  }
 
   /* 反傷：阿嶽特性 或 《荊棘壁壘》 */
   if (attacker && attacker.hp > 0) {
@@ -1374,9 +1554,16 @@ export function updateWorld(dt) {
     world.auroraPhase = (world.auroraPhase + 1) % 3;
   }
 
-  /* 技能冷卻倒數 */
+  /* 計算狂雷激昂光環速度加成 */
+  const activeAuras = getActiveAuraInstances();
+  let auraSpeedMul = 1.0;
+  for (const a of activeAuras) {
+    if (a.skill.speedInc) auraSpeedMul += (a.skill.speedInc * (a.auraEffectMul || 1)) / 100;
+  }
+
+  /* 技能冷卻倒數（狂雷激昂光環加快攻擊與施法節奏） */
   for (const [k, v] of world.cooldowns.entries()) {
-    if (v > 0) world.cooldowns.set(k, Math.max(0, v - dt));
+    if (v > 0) world.cooldowns.set(k, Math.max(0, v - dt * auraSpeedMul));
   }
 
   /* Buff 倒數 */
@@ -1388,8 +1575,25 @@ export function updateWorld(dt) {
     heroEnt.shieldT -= dt;
     if (heroEnt.shieldT <= 0) heroEnt.shield = 0;
   }
+  if (heroEnt.ironBarrierT > 0) {
+    heroEnt.ironBarrierT = Math.max(0, heroEnt.ironBarrierT - dt);
+    if (heroEnt.ironBarrierT <= 0) {
+      heroEnt.ironBarrierRed = 0;
+      heroEnt.ironBarrierInst = null;
+    }
+  }
+  if (heroEnt.warshoutT > 0) {
+    heroEnt.warshoutT = Math.max(0, heroEnt.warshoutT - dt);
+    if (heroEnt.warshoutT <= 0) {
+      heroEnt.warshoutMore = 0;
+      heroEnt.warshoutMoveInc = 0;
+      heroEnt.warshoutLeech = 0;
+    }
+  }
+  if (heroEnt.endureRegenT > 0) heroEnt.endureRegenT = Math.max(0, heroEnt.endureRegenT - dt);
   if (heroEnt.arcaneSurgeT > 0) heroEnt.arcaneSurgeT = Math.max(0, heroEnt.arcaneSurgeT - dt);
   if (heroEnt.hitT > 0) heroEnt.hitT = Math.max(0, heroEnt.hitT - dt);
+  if (heroEnt.weaponSwapT > 0) heroEnt.weaponSwapT = Math.max(0, heroEnt.weaponSwapT - dt);
   heroEnt.animT += dt;
 
   /* 死亡復活處理 */
@@ -1398,15 +1602,81 @@ export function updateWorld(dt) {
     if (heroEnt.deadT <= 0) {
       heroEnt.state = 'Idle';
       heroEnt.hp = heroEnt.maxHp;
-      heroEnt.mp = heroEnt.maxMp;
+      heroEnt.mp = Math.max(10, heroEnt.maxMp - heroEnt.reservedMp);
       spawnVfx('holyring', heroEnt.x, heroEnt.y, 90, 0.45, 'disc', false);
     }
     return;
   }
 
-  /* 生命與魔力自然回復 */
-  heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + cs.lifeRegen * dt);
-  heroEnt.mp = Math.min(heroEnt.maxMp, heroEnt.mp + cs.mpRegen * dt);
+  /* 生命與魔力自然回復（遵守光環魔力保留上限＋光環回血／延時堅守回血） */
+  let extraHpRegen = heroEnt.endureRegenT > 0 ? heroEnt.maxHp * 0.015 : 0;
+  for (const a of activeAuras) {
+    const eff = a.auraEffectMul || 1.0;
+    if (a.skill.hpRegenPct) extraHpRegen += heroEnt.maxHp * a.skill.hpRegenPct * eff;
+    if (a.skill.auraSlow) {
+      for (const m of world.monsters) {
+        if (m.hp > 0 && Math.hypot(m.x - heroEnt.x, m.y - heroEnt.y) <= a.radius) {
+          m.slowT = Math.max(m.slowT, 0.35);
+          m.slowPct = Math.max(m.slowPct, Math.min(0.45, a.skill.auraSlow * eff));
+        }
+      }
+    }
+    /* 狂雷激昂光環：定時落雷劈敵 */
+    if (a.skill.zapInterval) {
+      heroEnt.wrathZapT -= dt;
+      if (heroEnt.wrathZapT <= 0) {
+        const zTgt = findNearestEnemy(heroEnt.x, heroEnt.y, a.radius + 35);
+        if (zTgt) {
+          heroEnt.wrathZapT = a.skill.zapInterval;
+          world.beams.push({
+            x1: heroEnt.x, y1: heroEnt.y - 26, x2: zTgt.x, y2: zTgt.y - 20,
+            golden: false, color: '#ffe066', t: 0, dur: 0.22,
+          });
+          dealSkillDamage(zTgt, a, eff, 1);
+        } else {
+          heroEnt.wrathZapT = 0.4;
+        }
+      }
+    }
+    /* 冰晶守護光環：定期自動補充寒冰護盾 */
+    if (a.skill.shieldInterval) {
+      heroEnt.frostWardT -= dt;
+      if (heroEnt.frostWardT <= 0) {
+        heroEnt.frostWardT = a.skill.shieldInterval;
+        const addSh = Math.round(heroEnt.maxHp * a.skill.shieldTickPct * eff);
+        const capSh = Math.round(heroEnt.maxHp * a.skill.shieldCapPct * eff);
+        if (heroEnt.shield < capSh) {
+          heroEnt.shield = Math.min(capSh, heroEnt.shield + addSh);
+          heroEnt.shieldT = Math.max(heroEnt.shieldT, a.skill.shieldInterval + 1.5);
+          spawnFloatText(heroEnt.x, heroEnt.y - 50, `❄️ 冰盾 +${fmt(addSh)}`, '#66d9e8', 11.5);
+        }
+      }
+    }
+  }
+
+  const mpCap = Math.max(10, heroEnt.maxMp - heroEnt.reservedMp);
+  heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + (cs.lifeRegen + extraHpRegen) * dt);
+  heroEnt.mp = Math.min(mpCap, heroEnt.mp + cs.mpRegen * dt);
+
+  /* 更新「晨光治癒陣」神聖地面法陣 */
+  for (let i = world.healZones.length - 1; i >= 0; i--) {
+    const hz = world.healZones[i];
+    hz.t += dt;
+    hz.tickT -= dt;
+    if (hz.tickT <= 0) {
+      hz.tickT = 0.5;
+      if (Math.hypot(heroEnt.x - hz.x, heroEnt.y - hz.y) <= hz.r + 24) {
+        const hAmt = Math.round(heroEnt.maxHp * hz.healPct * 0.5);
+        heroEnt.hp = Math.min(heroEnt.maxHp, heroEnt.hp + hAmt);
+        heroEnt.mp = Math.min(mpCap, heroEnt.mp + hz.mpTick * 0.5);
+        if (heroEnt.hp < heroEnt.maxHp) {
+          spawnFloatText(heroEnt.x, heroEnt.y - 46, `+${fmt(hAmt)}`, '#69db7c', 11.5);
+        }
+      }
+      damageArea(hz.x, hz.y, hz.r, hz.inst, 0.55, 1);
+    }
+    if (hz.t >= hz.dur) world.healZones.splice(i, 1);
+  }
 
   /* 計算移動輸入（手動：搖桿＋WASD；全自動／半自動無搖桿時由 AI 尋路刷怪／執橙裝／入傳送門） */
   let moveX = world.joyVec.x;
@@ -1433,7 +1703,7 @@ export function updateWorld(dt) {
     } else {
       const target = findNearestEnemy(heroEnt.x, heroEnt.y);
       if (target) {
-        const primary = instances[0];
+        const primary = instances.find((i) => !i.isAura && !i.isGuard) || instances[0];
         const desiredDist = primary.tags.includes('Melee') || primary.skill.plane === 'disc'
           ? Math.max(48, primary.radius * 0.65)
           : Math.min(185, primary.radius * 0.68);
@@ -1452,7 +1722,7 @@ export function updateWorld(dt) {
   /* 前搖與後搖更新（前搖不可移動取消，後搖一旦有移動輸入即取消收招！） */
   let canMove = true;
   if (heroEnt.casting) {
-    heroEnt.casting.t += dt;
+    heroEnt.casting.t += dt * auraSpeedMul;
     if (heroEnt.casting.phase === 'wind') {
       canMove = false;
       if (heroEnt.casting.t >= heroEnt.casting.dur) {
@@ -1479,7 +1749,7 @@ export function updateWorld(dt) {
   if (heroEnt.channelInst) {
     const ch = heroEnt.channelInst;
     heroEnt.channelDur += dt;
-    heroEnt.channelTickT -= dt;
+    heroEnt.channelTickT -= dt * auraSpeedMul;
     if (heroEnt.channelTickT <= 0) {
       if (heroEnt.mp < ch.chanCost) {
         stopChanneling();
@@ -1520,11 +1790,40 @@ export function updateWorld(dt) {
     }
   }
 
-  /* AI 自動施放邏輯（全自動模式 或 手動開啟「自動施放」） */
+  /* AI 自動施放邏輯（全自動模式 或 手動開啟「自動施放」：自動開光環、見險開盾回血、有怪吼叫攻擊） */
   if (S.controlMode === 'auto' || S.autoCast) {
+    /* 1) 自動常駐開啟已鑲嵌嘅光環 */
+    for (const inst of instances) {
+      if (inst.isAura && !heroEnt.activeAuras.has(inst.id)) {
+        const curPct = getActiveAuraInstances().reduce((s, a) => s + (a.reservePct || 20), 0);
+        if (curPct + (inst.reservePct || 20) <= 68) {
+          tryActivateSkill(inst);
+        }
+      }
+    }
+
     const nearEnemy = findNearestEnemy(heroEnt.x, heroEnt.y, 320);
+    const hpRatio = heroEnt.hp / Math.max(1, heroEnt.maxHp);
+
+    /* 2) 智能觸發防禦／治療／戰吼技能（唔打斷攻擊節奏！） */
+    for (const inst of instances) {
+      if (!inst.isGuard) continue;
+      const cdLeft = world.cooldowns.get(inst.id) || 0;
+      if (cdLeft > 0 || heroEnt.mp < inst.manaCost) continue;
+      const k = inst.skill.key;
+      if (k === 'healinglight' && (hpRatio < 0.78 || (nearEnemy?.isBoss && hpRatio < 0.92))) {
+        tryActivateSkill(inst);
+      } else if (k === 'ironbarrier' && nearEnemy && (hpRatio < 0.88 || Math.hypot(nearEnemy.x - heroEnt.x, nearEnemy.y - heroEnt.y) < 135)) {
+        tryActivateSkill(inst);
+      } else if (k === 'warshout' && nearEnemy && Math.hypot(nearEnemy.x - heroEnt.x, nearEnemy.y - heroEnt.y) < 175) {
+        tryActivateSkill(inst);
+      }
+    }
+
+    /* 3) 攻擊與引導技能施放 */
     if (nearEnemy) {
       for (const inst of instances) {
+        if (inst.isAura || inst.isGuard) continue;
         if (inst.isChannel) {
           if (!heroEnt.channelInst && heroEnt.mp >= inst.chanCost * 2 && Math.hypot(nearEnemy.x - heroEnt.x, nearEnemy.y - heroEnt.y) <= inst.radius + 35) {
             tryActivateSkill(inst);
@@ -1548,7 +1847,7 @@ export function updateWorld(dt) {
   const mLen = Math.hypot(moveX, moveY);
   let movedDist = 0;
   if (canMove && mLen > 0.12) {
-    let spd = cs.runSpeed;
+    let spd = cs.runSpeed * (1 + (heroEnt.warshoutT > 0 ? heroEnt.warshoutMoveInc : 0));
     if (heroEnt.channelInst && !cs.hasLeg('leg_shadowboots')) {
       const baseSlow = heroEnt.channelInst.skill.chanSlow || 0.78;
       spd *= heroEnt.channelInst.moveCastBoost ? (1 + baseSlow) * 0.5 : baseSlow;
@@ -1957,7 +2256,7 @@ export function renderWorld(canvas, ctx) {
   ctx.setLineDash([]);
   ctx.restore();
 
-  /* 2. 地面持續傷害區（火地／毒雲／熔岩裂紋／虛空裂隙） */
+  /* 2. 地面持續傷害區（火地／毒雲／熔岩裂紋／虛空裂隙）與神聖治癒陣 */
   for (const gz of world.groundZones) {
     const alpha = clamp(1 - (gz.t / gz.dur) * 0.6, 0.2, 0.85);
     const col = (ELEM[gz.elem] || ELEM.fire).color;
@@ -1970,6 +2269,28 @@ export function renderWorld(canvas, ctx) {
     ctx.strokeStyle = col;
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const hz of world.healZones) {
+    const alpha = clamp(1 - (hz.t / hz.dur) * 0.55, 0.25, 0.85);
+    const pulse = 0.94 + 0.06 * Math.sin(world.t * 5);
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.34;
+    const grad = ctx.createRadialGradient(hz.x, hz.y, 4, hz.x, hz.y, hz.r);
+    grad.addColorStop(0, 'rgba(130, 255, 185, 0.85)');
+    grad.addColorStop(0.65, 'rgba(255, 224, 115, 0.42)');
+    grad.addColorStop(1, 'rgba(255, 224, 115, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(hz.x, hz.y, hz.r * pulse, hz.r * 0.54 * pulse, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = alpha * 0.72;
+    ctx.strokeStyle = '#a8f5c2';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
     ctx.restore();
   }
 
@@ -2181,13 +2502,56 @@ function drawHero(ctx) {
   ctx.beginPath();
   ctx.ellipse(heroEnt.x, heroEnt.y + 4, 22, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 232, 165, 0.36)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.ellipse(heroEnt.x, heroEnt.y + 4, 24, 9.5, 0, 0, Math.PI * 2);
-  ctx.stroke();
 
-  /* 極光手套相位環／不屈護盾球 */
+  /* 常駐光環腳底魔法陣（聖光庇護／狂雷激昂／冰晶守護） */
+  const activeAuras = getActiveAuraInstances();
+  activeAuras.forEach((aura, aIdx) => {
+    const rBase = 34 + aIdx * 9;
+    const rot = world.t * (aIdx % 2 === 0 ? 1.4 : -1.8);
+    ctx.save();
+    ctx.translate(heroEnt.x, heroEnt.y + 3);
+    ctx.scale(1, 0.46);
+    ctx.rotate(rot);
+    ctx.strokeStyle = aura.elemColor || '#ffd966';
+    ctx.globalAlpha = 0.58;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash(aura.skill.key === 'wrathstorm' ? [6, 5] : [14, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, rBase, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    /* 符文光點 */
+    ctx.fillStyle = aura.elemColor || '#ffd966';
+    for (let k = 0; k < 4; k++) {
+      const ka = (Math.PI * 2 * k) / 4;
+      ctx.beginPath();
+      ctx.arc(Math.cos(ka) * rBase, Math.sin(ka) * rBase, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+
+  if (activeAuras.length === 0) {
+    ctx.strokeStyle = 'rgba(255, 232, 165, 0.36)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(heroEnt.x, heroEnt.y + 4, 24, 9.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  /* 戰吼「戰意沸騰」熾金底環 */
+  if (heroEnt.warshoutT > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(255, 146, 43, 0.85)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(heroEnt.x, heroEnt.y + 2, 32 + Math.sin(world.t * 10) * 3, 13, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* 極光手套相位環 */
   if (world.compiled?.charStats.hasLeg('leg_auroragloves')) {
     const pCol = ['#ff6b4a', '#4fc3e8', '#f5c527'][world.auroraPhase % 3];
     ctx.strokeStyle = pCol;
@@ -2205,12 +2569,35 @@ function drawHero(ctx) {
     ctx.restore();
   }
 
+  /* 動態神兵外觀（跟隨目前裝備嘅主手／副手即時更換外觀、揮斬軌跡與雙持！） */
+  if (heroEnt.state !== 'Dead') {
+    drawEquippedWeapons(ctx, {
+      x: heroEnt.x,
+      y: heroEnt.y,
+      face: heroEnt.face,
+      state: heroEnt.state,
+      animT: heroEnt.animT,
+      casting: heroEnt.casting,
+      isChanneling: heroEnt.state === 'Channeling',
+      mainItem: S.equipped['主手'] || null,
+      offItem: S.equipped['副手'] || null,
+      swapFlashT: heroEnt.weaponSwapT,
+      scale: 1,
+    });
+  }
+
+  /* 護盾結界（鋼鐵聖盾呈現燦金六角光盾，寒冰／不屈呈現冰藍護罩） */
   if (heroEnt.shield > 0) {
-    ctx.strokeStyle = 'rgba(110, 210, 255, 0.82)';
-    ctx.lineWidth = 2.2;
+    const isIron = heroEnt.ironBarrierT > 0;
+    ctx.save();
+    ctx.strokeStyle = isIron ? 'rgba(255, 217, 102, 0.9)' : 'rgba(110, 210, 255, 0.84)';
+    ctx.fillStyle = isIron ? 'rgba(255, 210, 90, 0.1)' : 'rgba(110, 210, 255, 0.08)';
+    ctx.lineWidth = isIron ? 2.6 : 2.2;
     ctx.beginPath();
-    ctx.arc(heroEnt.x, heroEnt.y - 30, 36, 0, Math.PI * 2);
+    ctx.arc(heroEnt.x, heroEnt.y - 30, 38, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -2594,6 +2981,11 @@ function drawMiniRadar(ctx, W, H) {
 export function getHeroStateSummary() {
   const st = HERO_STATE_ZH[heroEnt.state] || '待機';
   const extras = [];
+  for (const a of getActiveAuraInstances()) {
+    extras.push(`✦${a.skill.name.replace('光環', '')}`);
+  }
+  if (heroEnt.ironBarrierT > 0) extras.push(`🛡️聖盾 ${Math.ceil(heroEnt.ironBarrierT)}s`);
+  if (heroEnt.warshoutT > 0) extras.push(`🔥戰意 ${Math.ceil(heroEnt.warshoutT)}s`);
   if (heroEnt.skullStacks > 0) extras.push(`裂顱×${heroEnt.skullStacks}`);
   if (heroEnt.staticStacks > 0) extras.push(`電荷×${heroEnt.staticStacks}`);
   if (heroEnt.oathStacks >= 1) extras.push(`守誓×${Math.floor(heroEnt.oathStacks)}`);
