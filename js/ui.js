@@ -20,7 +20,7 @@ import {
   getHeroStateSummary, notifyWeaponSwapped,
 } from './combat.js';
 import { drawEquippedWeapons, getWeaponBadgeLabel } from './weaponVisuals.js';
-import { startTrinityDungeon, startResonanceRuins } from './dungeons.js';
+import { startTrinityDungeon, startResonanceRuins, startStormSpire, DG_DIFFICULTIES } from './dungeons.js';
 import { playClick, toggleSfx, isSfxOn, playLegendaryDrop } from './audio.js';
 
 let activePanel = null;
@@ -31,6 +31,7 @@ let selectedConstellation = 'red';
 let selectedStarNodeKey = 'r1';
 let socialTab = 'pet'; // 'pet' | 'friend'
 let gemFilter = 'all'; // 'all' | 'core' | 'aura_guard' | 'active' | 'support'
+let selectedDgDiff = 'normal'; // 'normal' | 'heroic' | 'epic'
 
 let chatChannel = 'world';
 let chatMode = 1; // 0: 半屏('f'), 1: 四分之一('q' 預設), 2: 收起('h')
@@ -1376,53 +1377,101 @@ function renderSocialPanel(tabsEl, fixedEl, scrollEl) {
   }
 }
 
-/* 6. 組隊副本入口面板（鐵三角副本＋共鳴遺跡多人解謎） */
+/* 6. 全新戰術組隊副本大廳（3 階難度 × 3 大多階段機制副本） */
 function renderDungeonMenuPanel(fixedEl, scrollEl) {
-  $('sheetTitle').textContent = '🏰 組隊副本與共鳴遺跡';
+  $('sheetTitle').textContent = '🏰 戰術組隊副本大廳';
+  const curDiff = DG_DIFFICULTIES[selectedDgDiff] || DG_DIFFICULTIES.normal;
+
   fixedEl.innerHTML = `
-    <div style="font-size:12.5px;line-height:1.5;">
-      💡 <b>唔計戰力、機制行先</b>：副本已完全接通你目前嘅插槽技能連線同 MP 系統！AI 好友以 24 格真圖出戰補齊坦／補／打位置。
+    <div style="font-size:12px;line-height:1.45;color:#e6dfd2;margin-bottom:7px;">
+      💡 <b>動作戰術團本</b>：副本內完整開放你所有插槽主動技、光環與防禦結界！支援<b>點擊地面走位／搖桿／WASD</b>＋Space翻滾＋E打斷。
+    </div>
+    <div class="dgDiffBar">
+      ${Object.values(DG_DIFFICULTIES).map((d) => `
+        <button class="dgDiffBtn${d.key === selectedDgDiff ? ' on' : ''}" data-dgdiff="${d.key}" type="button">
+          <b style="color:${d.key === selectedDgDiff ? '#181002' : d.color}">${d.name}</b>
+          <small>獎勵 ×${d.rewardMul.toFixed(1)}</small>
+        </button>
+      `).join('')}
     </div>
   `;
+
+  fixedEl.querySelectorAll('[data-dgdiff]').forEach((b) => {
+    b.onclick = () => {
+      playClick();
+      selectedDgDiff = b.dataset.dgdiff;
+      renderActivePanel();
+    };
+  });
+
   scrollEl.innerHTML = `
     <div class="card">
-      <div style="font-weight:900;font-size:16px;">🏰 鐵三角 5 人副本 · 深淵暗影君主</div>
-      <div class="mapTags" style="margin:5px 0;">
-        <span class="mtag">1坦 1補 3輸出</span>
-        <span class="mtag">需打斷讀條</span>
-        <span class="mtag">限時破盾</span>
-        <span class="mtag">首通跌《分擔胸甲》</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div style="font-weight:900;font-size:15px;">🏰 深淵王座 · 暗影君主（3 階段團本）</div>
+        <span class="legBadge" style="color:${curDiff.color};">${curDiff.name}</span>
       </div>
-      <p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 8px;">
-        糖糖負責拉小怪、阿包負責驅散劇毒回血；你要喺 Boss 讀「深淵爆裂」時撳【⚡ 打斷】並翻滾避紅圈。手動首通後即解鎖全自動農本！
+      <div class="mapTags" style="margin:5px 0;">
+        <span class="mtag">實體4石柱掩體</span>
+        <span class="mtag">P2 雙水晶破無敵</span>
+        <span class="mtag">金色分擔隕石</span>
+        <span class="mtag">P3 躲柱後避全屏</span>
+      </div>
+      <p style="font-size:12px;color:var(--ink-soft);margin:4px 0 8px;">
+        完整 3 階段首領機制！65% 血召喚兩側虛空水晶開無敵盾需轉火；30% 血發動全場「滅世深淵衝擊波」，必須親身走入石柱身後嘅綠色安全陰影區！打斷讀條賺 +35% 易傷。
       </p>
       <div class="rowBtns">
-        <button id="btnStartTrinityManual" class="btn primary" type="button">🕹️ 手動入場挑戰</button>
+        <button id="btnStartTrinityManual" class="btn primary" style="flex:1;" type="button">🕹️ 手動挑戰（${curDiff.name}）</button>
         <button id="btnStartTrinityAuto" class="btn teal" type="button" ${S.dgCleared ? '' : 'disabled'}>
-          ${S.dgCleared ? '🤖 自動農本模式' : '🔒 手動首通後解鎖自動'}
+          ${S.dgCleared ? '🤖 自動輔助' : '🔒 首通解鎖自動'}
         </button>
       </div>
     </div>
 
     <div class="card">
-      <div style="font-weight:900;font-size:16px;">🏛️ 共鳴遺跡 · 多人聊天線索解謎</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div style="font-weight:900;font-size:15px;">🏛️ 共鳴遺跡 · 實地踩符文＋沙漠巨像</div>
+        <span class="legBadge">通關 ${S.ruinsCleared || 0} 次</span>
+      </div>
       <div class="mapTags" style="margin:5px 0;">
-        <span class="mtag">資訊分散解謎</span>
-        <span class="mtag">隊伍聊天溝通</span>
+        <span class="mtag">親身踩6座符文台</span>
+        <span class="mtag">隊友氣泡報線索</span>
+        <span class="mtag">旋轉太陽死光</span>
         <span class="mtag">必跌《同心戒指》</span>
       </div>
-      <p style="font-size:12.5px;color:var(--ink-soft);margin:4px 0 8px;">
-        封印大門嘅 3 枚符文線索分散喺三位隊友畫面，佢哋會喺隊伍聊天報出各自見到嘅位置。拼湊正確次序開門並擊敗沙漠巨像即可奪寶！（已通關 ${S.ruinsCleared} 次）
+      <p style="font-size:12px;color:var(--ink-soft);margin:4px 0 8px;">
+        睇清三位隊友喺石柱旁頭頂氣泡報出嘅次序，親自走位（或點擊地面）依序踩亮發光符文台解封巨像！開戰後要圍住巨像跑位躲 360° 旋轉太陽死光並翻滾掙脫流沙漩渦。
       </p>
       <div class="rowBtns">
-        <button id="btnStartRuins" class="btn gold" type="button">🧩 組隊進入共鳴遺跡</button>
+        <button id="btnStartRuins" class="btn gold" style="flex:1;" type="button">🧩 進入遺跡探索（${curDiff.name}）</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <div style="font-weight:900;font-size:15px;">⚡ 風暴尖塔 · 三連波次浮空試煉</div>
+        <span class="legBadge" style="background:rgba(116,192,252,0.2);color:#74c0fc;border-color:rgba(116,192,252,0.45);">全新 · 通關 ${S.spireCleared || 0} 次</span>
+      </div>
+      <div class="mapTags" style="margin:5px 0;">
+        <span class="mtag">浮空懸崖圓盤</span>
+        <span class="mtag">3連關波次試煉</span>
+        <span class="mtag">終極·風暴古龍</span>
+        <span class="mtag">高爆碎片＋傳奇</span>
+      </div>
+      <p style="font-size:12px;color:var(--ink-soft);margin:4px 0 8px;">
+        喺 T6 天穹浮空圓盤連闖 3 關：「雷霆先鋒 → 寒霜雙子守衛 → 天穹風暴古龍」！面對直線雷霆吐息、落雷矩陣同風暴護盾，S 評價必奪額外高階寶箱。
+      </p>
+      <div class="rowBtns">
+        <button id="btnStartSpireManual" class="btn blue" style="flex:1;" type="button">⚡ 手動闖塔（${curDiff.name}）</button>
+        <button id="btnStartSpireAuto" class="btn teal" type="button">🤖 智能輔助</button>
       </div>
     </div>
   `;
 
-  $('btnStartTrinityManual').onclick = () => { closePanel(); startTrinityDungeon(false); };
-  $('btnStartTrinityAuto').onclick = () => { if (S.dgCleared) { closePanel(); startTrinityDungeon(true); } };
-  $('btnStartRuins').onclick = () => { closePanel(); startResonanceRuins(); };
+  $('btnStartTrinityManual').onclick = () => { closePanel(); startTrinityDungeon(false, selectedDgDiff); };
+  $('btnStartTrinityAuto').onclick = () => { if (S.dgCleared) { closePanel(); startTrinityDungeon(true, selectedDgDiff); } };
+  $('btnStartRuins').onclick = () => { closePanel(); startResonanceRuins(selectedDgDiff); };
+  $('btnStartSpireManual').onclick = () => { closePanel(); startStormSpire(false, selectedDgDiff); };
+  $('btnStartSpireAuto').onclick = () => { closePanel(); startStormSpire(true, selectedDgDiff); };
 }
 
 /* ---------- 離線收益／手動過門結算彈窗 ---------- */

@@ -2118,8 +2118,14 @@ button:active:not(:disabled) {
 
 .dgTopBtns {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
+  flex: none;
+}
+
+.dgTopBtns button {
+  white-space: nowrap;
+  flex: none;
 }
 
 #dgCanvasWrap {
@@ -2140,52 +2146,134 @@ button:active:not(:disabled) {
 
 #dgBanner {
   position: absolute;
-  top: 10px;
+  bottom: 112px;
   left: 50%;
   transform: translateX(-50%);
-  background: rgba(220, 56, 88, 0.92);
-  backdrop-filter: blur(6px);
+  max-width: calc(100% - 24px);
+  background: rgba(212, 46, 78, 0.92);
+  backdrop-filter: blur(8px);
   color: #fff;
-  border: 1px solid rgba(255, 180, 190, 0.45);
+  border: 1px solid rgba(255, 185, 195, 0.55);
   border-radius: 99px;
-  padding: 4px 14px;
-  font-weight: 700;
-  font-size: 11.5px;
-  z-index: 8;
-  white-space: nowrap;
+  padding: 4px 13px;
+  font-weight: 800;
+  font-size: 11px;
+  text-align: center;
+  z-index: 9;
+  pointer-events: none;
   box-shadow: var(--shadow-md);
+}
+
+#dgBanner[data-tone="success"] {
+  background: rgba(24, 152, 102, 0.92);
+  border-color: rgba(130, 245, 195, 0.55);
+}
+
+#dgBanner[data-tone="info"] {
+  background: rgba(24, 34, 54, 0.92);
+  border-color: rgba(240, 195, 105, 0.55);
+  color: #ffe8a3;
 }
 
 #dgPartyHud {
   position: absolute;
-  left: 8px;
-  top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  left: 6px;
+  top: 42px;
   pointer-events: none;
   z-index: 5;
 }
 
-.matePill {
-  background: var(--glass-strong);
+.dgHudCard {
+  width: 122px;
+  background: rgba(11, 16, 26, 0.72);
   backdrop-filter: blur(6px);
-  color: #fff;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 2.5px 8px;
-  font-size: 10px;
+  border-radius: 9px;
+  padding: 5px 6px;
+  color: #f3ecde;
+  box-shadow: var(--shadow-sm);
+}
+
+.dgPhaseLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  color: #ffd97d;
+  margin-bottom: 3px;
+  gap: 4px;
+}
+
+.dgPhaseLine b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dgPhaseLine span {
+  color: var(--ink-muted);
   font-weight: 700;
+}
+
+.dgSelfVital {
+  font-size: 9px;
+  font-weight: 700;
+  color: #d8e5f7;
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+
+.dgMateList {
+  display: flex;
+  flex-direction: column;
+  gap: 2.5px;
+}
+
+.dgMateRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dgRoleDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.dgMateName {
+  font-size: 9px;
+  font-weight: 700;
+  color: #d6dde8;
+  width: 24px;
+  flex: none;
+}
+
+.dgMiniBar {
+  flex: 1;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.dgMiniBar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #1ea866, #51cf66);
+  transition: width 0.15s ease;
 }
 
 #dgControls {
   position: absolute;
-  left: 10px;
-  right: 10px;
-  bottom: 10px;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
+  gap: 8px;
   pointer-events: none;
   z-index: 7;
 }
@@ -2194,12 +2282,193 @@ button:active:not(:disabled) {
   pointer-events: auto;
 }
 
+.dgJoyPad {
+  width: 76px;
+  height: 76px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(240, 210, 155, 0.36);
+  background: rgba(12, 17, 26, 0.36);
+  backdrop-filter: blur(4px);
+  position: relative;
+  flex: none;
+  touch-action: none;
+}
+
+.dgJoyKnob {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255, 244, 218, 0.92), rgba(216, 175, 102, 0.88));
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.dgActionDock {
+  margin-left: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  max-width: calc(100% - 86px);
+}
+
+.dgTacticRow {
+  display: flex;
+  gap: 5px;
+}
+
+.dgTacBtn {
+  height: 27px;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: rgba(20, 28, 44, 0.88);
+  box-shadow: var(--shadow-sm);
+}
+
+.dgTacBtn.interrupt {
+  border-color: rgba(255, 212, 59, 0.55);
+  background: linear-gradient(135deg, rgba(214, 148, 22, 0.9), rgba(164, 96, 12, 0.92));
+}
+
+.dgTacBtn.interrupt.readyPulse {
+  background: linear-gradient(135deg, #ff5c77, #f59f00);
+  border-color: #fff3bf;
+  box-shadow: 0 0 16px rgba(255, 169, 77, 0.85);
+  animation: chanPulse 0.45s infinite alternate;
+}
+
+.dgTacBtn.dodge {
+  border-color: rgba(116, 192, 252, 0.55);
+  background: linear-gradient(135deg, rgba(44, 118, 216, 0.9), rgba(24, 78, 158, 0.92));
+}
+
+.dgTacBtn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.dgSkillBar {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  max-width: 100%;
+  padding: 2px;
+  scrollbar-width: none;
+}
+
+.dgSkillBar::-webkit-scrollbar { display: none; }
+
+/* 副本大廳難度切換器與結算戰績卡 */
+.dgDiffBar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.dgDiffBtn {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+}
+
+.dgDiffBtn b {
+  font-size: 12px;
+}
+
+.dgDiffBtn small {
+  font-size: 9.5px;
+  color: var(--ink-soft);
+}
+
+.dgDiffBtn.on {
+  background: linear-gradient(135deg, #f5c445, #d69b1a);
+  border-color: rgba(255, 238, 170, 0.75);
+}
+
+.dgDiffBtn.on small {
+  color: #2c1b02;
+  font-weight: 700;
+}
+
+.dgRankBadge {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 2px 10px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+}
+
+.dgRankBadge.rankS {
+  background: linear-gradient(135deg, #ffd43b, #f08c00);
+  color: #241400;
+  box-shadow: 0 0 12px rgba(255, 212, 59, 0.55);
+}
+
+.dgRankBadge.rankA {
+  background: linear-gradient(135deg, #4dabf7, #1c7ed6);
+  color: #fff;
+}
+
+.dgRankBadge.rankB {
+  background: rgba(255, 255, 255, 0.14);
+  color: #e9ecef;
+}
+
+.dgStatGrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 9px;
+}
+
+.dgStatGrid > div {
+  background: rgba(10, 15, 25, 0.65);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+
+.dgStatGrid span {
+  color: var(--ink-soft);
+}
+
+.dgStatGrid b {
+  color: #ffe8a3;
+}
+
+.dgLootBanner {
+  background: linear-gradient(90deg, rgba(130, 44, 10, 0.55), rgba(180, 96, 18, 0.38));
+  border: 1px solid rgba(255, 196, 102, 0.55);
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #ffdf9e;
+  margin-bottom: 6px;
+}
+
 #dgMiniChat {
   flex: none;
-  height: 108px;
+  height: 92px;
   border-top: 1px solid var(--line);
   background: #0e141f;
   overflow-y: auto;
-  padding: 6px 10px;
-  font-size: 11.5px;
+  padding: 5px 10px;
+  font-size: 11px;
 }

@@ -55,6 +55,7 @@ export const S = {
 
   dgCleared: false,
   ruinsCleared: 0,
+  spireCleared: 0,
   sandboxStarter: true,
   lastSaveTs: Date.now(),
 };

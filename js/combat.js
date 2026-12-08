@@ -16,6 +16,9 @@ import {
 import { compileAllEquippedSkills, compileSkillInstance } from './pipeline.js';
 import { playHit, playLegendaryDrop, playRareDrop, playLevelUp } from './audio.js';
 import { drawEquippedWeapons, getWeaponBadgeLabel } from './weaponVisuals.js';
+import {
+  constrainToTerrain, isPointWalkable, renderTerrainAtmosphere, drawTerrainOnMinimap,
+} from './terrain.js';
 
 const WORLD_W = 1920;
 const WORLD_H = 1280;
@@ -587,7 +590,7 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   world.monsters.push(bossEnt);
 }
 
-/* Method-A Prop 底座碰撞推開 */
+/* Method-A Prop 底座碰撞推開＋真實生態地形（山崖／溪流／綠洲／冰淵／浮島懸崖）邊界約束 */
 function resolvePropCollision(ent, entR = 16) {
   for (const p of world.props) {
     const dx = ent.x - p.x;
@@ -600,8 +603,8 @@ function resolvePropCollision(ent, entR = 16) {
       ent.y += (dy / d) * push;
     }
   }
-  ent.x = clamp(ent.x, 55, WORLD_W - 55);
-  ent.y = clamp(ent.y, 75, WORLD_H - 55);
+  const hitKind = constrainToTerrain(ent, entR, S.mapTier);
+  return hitKind;
 }
 
 function findNearestEnemy(x, y, maxRange = Infinity, excludeSet = null) {
@@ -1368,13 +1371,18 @@ function spawnMonsterDrops(mon) {
 function pushGroundLoot(entry) {
   const ang = rnd(0, Math.PI * 2);
   const dist = rnd(28, 72);
+  const land = {
+    x: clamp(entry.x + Math.cos(ang) * dist, 75, WORLD_W - 75),
+    y: clamp(entry.y + Math.sin(ang) * dist, 90, WORLD_H - 75),
+  };
+  constrainToTerrain(land, 18, S.mapTier);
   world.loots.push({
     ...entry,
     id: Math.random().toString(36).slice(2),
     sx: entry.x,
     sy: entry.y,
-    tx: clamp(entry.x + Math.cos(ang) * dist, 75, WORLD_W - 75),
-    ty: clamp(entry.y + Math.sin(ang) * dist, 90, WORLD_H - 75),
+    tx: land.x,
+    ty: land.y,
     x: entry.x,
     y: entry.y,
     arcT: 0,
@@ -1484,6 +1492,7 @@ function damageHero(rawDmg, attacker) {
   if (heroEnt.hp > 0 && heroEnt.hp < heroEnt.maxHp * 0.35 && cs.hasLeg('leg_shadowcloak') && checkAndUseIcd('leg_shadowcloak', 12.0)) {
     world.decoy = { x: heroEnt.x, y: heroEnt.y, t: 0, dur: 2.2 };
     heroEnt.x = clamp(heroEnt.x - heroEnt.face * 115, 70, WORLD_W - 70);
+    resolvePropCollision(heroEnt, 16);
     spawnVfx('voidorb', world.decoy.x, world.decoy.y, 75, 0.5, 'disc', true);
     spawnFloatText(heroEnt.x, heroEnt.y - 54, '🌑 影縫瞬步脫險！', '#b884ff', 13.5);
   }
@@ -1846,20 +1855,37 @@ export function updateWorld(dt) {
   /* 角色實際位移＋移動觸發傳奇（導電鎖鏈、疾風之翼、灰燼行者、守誓者之戒） */
   const mLen = Math.hypot(moveX, moveY);
   let movedDist = 0;
+  if (heroEnt.terrainHintT > 0) heroEnt.terrainHintT = Math.max(0, heroEnt.terrainHintT - dt);
   if (canMove && mLen > 0.12) {
     let spd = cs.runSpeed * (1 + (heroEnt.warshoutT > 0 ? heroEnt.warshoutMoveInc : 0));
     if (heroEnt.channelInst && !cs.hasLeg('leg_shadowboots')) {
       const baseSlow = heroEnt.channelInst.skill.chanSlow || 0.78;
       spd *= heroEnt.channelInst.moveCastBoost ? (1 + baseSlow) * 0.5 : baseSlow;
     }
+    const prevX = heroEnt.x;
+    const prevY = heroEnt.y;
     const step = spd * dt;
     const nx = (moveX / mLen) * step;
     const ny = (moveY / mLen) * step;
     heroEnt.x += nx;
     heroEnt.y += ny;
     if (Math.abs(nx) > 0.2) heroEnt.face = nx >= 0 ? 1 : -1;
-    resolvePropCollision(heroEnt, 16);
-    movedDist = step;
+    const hitTerrain = resolvePropCollision(heroEnt, 16);
+    movedDist = Math.hypot(heroEnt.x - prevX, heroEnt.y - prevY);
+
+    /* 撞到山崖／溪流／懸崖邊緣時給予真實邊界提示（唔會無聲無色似撞空氣牆） */
+    if (hitTerrain && hitTerrain !== 'edge' && S.controlMode !== 'auto' && !(heroEnt.terrainHintT > 0)) {
+      heroEnt.terrainHintT = 2.4;
+      const hintMap = {
+        water: ['🌊 溪流無法涉水', '#74c0fc'],
+        lava: ['🌋 熔岩深谷無法跨越', '#ff922b'],
+        icehole: ['❄️ 冰淵裂洞無法通行', '#99e9f2'],
+        sky: ['☁️ 浮島懸崖邊緣！', '#a5d8ff'],
+        cliff: ['⛰️ 陡峭山崖無法跨越', '#ced4da'],
+      };
+      const [txt, col] = hintMap[hitTerrain] || ['⛰️ 地形阻擋', '#ced4da'];
+      spawnFloatText(heroEnt.x, heroEnt.y - 52, txt, col, 11.5);
+    }
   }
 
   if (movedDist > 0) {
@@ -1900,7 +1926,7 @@ export function updateWorld(dt) {
   else if (movedDist > 0.05) heroEnt.state = 'Move';
   else heroEnt.state = 'Idle';
 
-  /* 更新 24 格出戰寵物跟隨與協同攻擊 */
+  /* 更新 24 格出戰寵物跟隨與協同攻擊（跟隨同樣遵守山崖與水域邊界） */
   const activePet = PETS.find((p) => S.pets[p.id]?.active);
   if (activePet) {
     const goalX = heroEnt.x - heroEnt.face * 48;
@@ -1910,6 +1936,10 @@ export function updateWorld(dt) {
       heroEnt.petX += ((goalX - heroEnt.petX) / pd) * Math.min(pd, cs.runSpeed * 1.12 * dt);
       heroEnt.petY += ((goalY - heroEnt.petY) / pd) * Math.min(pd, cs.runSpeed * 1.12 * dt);
       if (Math.abs(goalX - heroEnt.petX) > 1) heroEnt.petFace = goalX >= heroEnt.petX ? 1 : -1;
+      const petPos = { x: heroEnt.petX, y: heroEnt.petY };
+      constrainToTerrain(petPos, 12, S.mapTier);
+      heroEnt.petX = petPos.x;
+      heroEnt.petY = petPos.y;
     }
     heroEnt.petAtkT -= dt;
     if (heroEnt.petAtkT <= 0) {
@@ -2243,6 +2273,9 @@ export function renderWorld(canvas, ctx) {
   if (gImg) {
     ctx.drawImage(gImg, 0, 0, WORLD_W, WORLD_H);
   }
+
+  /* 1b. 真實地形邊界氛圍層（溪岸波光、山崖立體陰影線、冰淵寒霧、浮島懸崖氣流） */
+  renderTerrainAtmosphere(ctx, S.mapTier, world.t);
 
   /* 右上 Boss 祭壇呼吸符文光陣（柔和融入地面石陣） */
   ctx.save();
@@ -2938,6 +2971,9 @@ function drawMiniRadar(ctx, W, H) {
   ctx.roundRect(rx, ry, rw, rh, 7);
   ctx.fill();
   ctx.stroke();
+
+  /* 繪製真實地形輪廓（山崖／溪流／綠洲／浮空石島） */
+  drawTerrainOnMinimap(ctx, S.mapTier, rx, ry, rw, rh);
 
   const sx = (x) => rx + (x / WORLD_W) * rw;
   const sy = (y) => ry + (y / WORLD_H) * rh;
