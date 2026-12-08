@@ -209,16 +209,16 @@ export function fitDgCanvas() {
 function renderTrinityControls() {
   const box = document.getElementById('dgControls');
   if (dg.auto) {
-    box.innerHTML = `<div class="matePill">🤖 自動農本執行中（AI 自動走位、打斷與施放你嘅插槽技能）</div>`;
+    box.innerHTML = `<div class="matePill">🤖 自動農本執行中（AI 自動走位、打斷與施放插槽技能）</div>`;
     return;
   }
   box.innerHTML = `
-    <div id="dgJoy" style="width:92px;height:92px;border-radius:50%;border:3px solid rgba(255,255,255,0.55);background:rgba(0,0,0,0.28);position:relative;touch-action:none;">
-      <div id="dgJoyKnob" style="width:40px;height:40px;border-radius:50%;background:#fff;border:2.5px solid #2c2822;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);"></div>
+    <div id="dgJoy" style="width:78px;height:78px;border-radius:50%;border:1.5px solid rgba(240,210,155,0.38);background:rgba(12,17,26,0.36);backdrop-filter:blur(4px);position:relative;touch-action:none;">
+      <div id="dgJoyKnob" style="width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 35% 35%,rgba(255,244,218,0.92),rgba(216,175,102,0.88));border:1px solid rgba(255,255,255,0.6);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);"></div>
     </div>
-    <div style="display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-      <button id="dgBtnInterrupt" class="btn gold" type="button">⚡ 打斷</button>
-      <button id="dgBtnDodge" class="btn blue" type="button">💨 翻滾</button>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+      <button id="dgBtnInterrupt" class="btn gold small" type="button">⚡ 打斷</button>
+      <button id="dgBtnDodge" class="btn blue small" type="button">💨 翻滾</button>
       <button id="dgBtnCast" class="btn primary" type="button">⚔️ 施放流派技</button>
     </div>
   `;
@@ -232,7 +232,7 @@ function renderTrinityControls() {
     let dx = e.clientX - (r.left + r.width / 2);
     let dy = e.clientY - (r.top + r.height / 2);
     const d = Math.hypot(dx, dy);
-    const max = 34;
+    const max = 28;
     if (d > max) { dx = (dx / d) * max; dy = (dy / d) * max; }
     if (dg) { dg.joy.x = dx / max; dg.joy.y = dy / max; }
     knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
@@ -277,8 +277,8 @@ function renderRuinsPuzzleControls() {
   const box = document.getElementById('dgControls');
   const pickedStr = dg.picked.map((r) => `${r.sym}${r.name}`).join(' → ') || '請按聊天室線索依序點選 3 枚符文';
   box.innerHTML = `
-    <div style="width:100%;background:rgba(20,18,30,0.92);border:2.5px solid #ffd166;border-radius:14px;padding:8px 10px;color:#fff;">
-      <div style="font-size:12px;font-weight:900;color:#ffd166;margin-bottom:6px;">🔮 封印序列：${pickedStr}</div>
+    <div style="width:100%;background:rgba(14,19,29,0.9);backdrop-filter:blur(8px);border:1px solid rgba(240,185,56,0.45);border-radius:12px;padding:8px 10px;color:#fff;">
+      <div style="font-size:11.5px;font-weight:700;color:#ffd97d;margin-bottom:6px;">🔮 封印序列：${pickedStr}</div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
         ${PUZZLE_RUNES.map((r) => `<button class="btn small" data-rune="${r.id}" type="button">${r.sym} ${r.name}</button>`).join('')}
       </div>

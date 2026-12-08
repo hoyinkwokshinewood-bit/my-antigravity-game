@@ -21,25 +21,232 @@ const WORLD_H = 1280;
 const START_POS = { x: 210, y: 1095 };
 const BOSS_ARENA = { x: 1550, y: 215, r: 225 };
 
-/* Prop 視覺尺寸與碰撞半徑 */
+/* Prop 視覺尺寸與碰撞半徑（已去除貼紙白邊並按真實等角比例精準調校） */
 const PROP_SPECS = {
-  pillar:   { w: 92,  h: 138, colR: 24 },
-  tablet:   { w: 84,  h: 112, colR: 22 },
-  tree:     { w: 146, h: 172, colR: 28 },
-  sakura:   { w: 152, h: 176, colR: 28 },
-  crystal:  { w: 102, h: 128, colR: 25 },
-  statue:   { w: 112, h: 154, colR: 28 },
-  arch:     { w: 168, h: 178, colR: 32 },
-  bush:     { w: 96,  h: 78,  colR: 16 },
-  deadtree: { w: 132, h: 156, colR: 24 },
-  rocks:    { w: 106, h: 84,  colR: 24 },
-  torch:    { w: 68,  h: 116, colR: 16 },
-  wall:     { w: 146, h: 118, colR: 32 },
+  pillar:   { w: 72,  h: 112, colR: 18 },
+  tablet:   { w: 62,  h: 94,  colR: 16 },
+  tree:     { w: 124, h: 138, colR: 22 },
+  sakura:   { w: 128, h: 136, colR: 22 },
+  crystal:  { w: 78,  h: 96,  colR: 19 },
+  statue:   { w: 84,  h: 120, colR: 21 },
+  arch:     { w: 146, h: 112, colR: 24 },
+  bush:     { w: 68,  h: 56,  colR: 12 },
+  deadtree: { w: 102, h: 126, colR: 18 },
+  rocks:    { w: 86,  h: 62,  colR: 18 },
+  torch:    { w: 46,  h: 96,  colR: 13 },
+  wall:     { w: 126, h: 76,  colR: 24 },
+};
+
+/* T1–T6 手工精雕場景佈局（嚴格對齊每張 1920×1280 地面插畫：
+   - 絕對唔會擋住左下→右上主石路、中段圓環走廊、右下溪流／綠洲水面或右上 Boss 祭壇中心
+   - 以成對守衛迎賓柱／火炬、環島對稱聖像、Boss 競技場外環神殿立柱與自然林帶／晶簇群落構成真實關卡感！） */
+const BIOME_STAGE_LAYOUTS = {
+  1: {
+    // T1 微風草原：左下石路迎賓石柱、中段圓環櫻花聖像庭園、西北山林帶、東南溪岸花叢（避開 y>1040 溪水）
+    packCenters: [
+      { x: 470,  y: 880 },
+      { x: 760,  y: 660 },
+      { x: 1025, y: 505 },
+      { x: 1235, y: 365 },
+    ],
+    props: [
+      // 出生點石路兩側迎賓遺蹟石柱與灌木
+      { kind: 'pillar', x: 175,  y: 965,  scale: 0.92 },
+      { kind: 'pillar', x: 355,  y: 1085, scale: 0.92 },
+      { kind: 'bush',   x: 135,  y: 1020, scale: 0.9 },
+      // 初段石路兩側自然林木與花叢
+      { kind: 'sakura', x: 315,  y: 790,  scale: 1.05 },
+      { kind: 'bush',   x: 380,  y: 830,  scale: 0.88 },
+      { kind: 'tree',   x: 615,  y: 965,  scale: 1.0 },
+      { kind: 'bush',   x: 555,  y: 995,  scale: 0.85 },
+      // 西北遠景森林群落
+      { kind: 'tree',   x: 220,  y: 460,  scale: 1.12 },
+      { kind: 'sakura', x: 420,  y: 340,  scale: 1.08 },
+      { kind: 'rocks',  x: 310,  y: 495,  scale: 0.92 },
+      // 中段圓環廣場中心古聖像＋外圍對稱花木（圓環中心約 865, 625）
+      { kind: 'statue', x: 865,  y: 615,  scale: 0.96 },
+      { kind: 'sakura', x: 605,  y: 535,  scale: 1.04 },
+      { kind: 'tree',   x: 1110, y: 730,  scale: 1.02 },
+      { kind: 'bush',   x: 1045, y: 765,  scale: 0.88 },
+      // Boss 競技場前大道兩側對稱石柱走廊
+      { kind: 'pillar', x: 1125, y: 345,  scale: 0.96 },
+      { kind: 'pillar', x: 1275, y: 465,  scale: 0.96 },
+      // 右上 Boss 圓形祭壇外環守衛立柱（中心 1550, 215，半徑外緣對稱排列）
+      { kind: 'pillar', x: 1300, y: 155,  scale: 1.02 },
+      { kind: 'pillar', x: 1565, y: 410,  scale: 1.02 },
+      // 東南溪流北岸景觀樹叢（嚴格留空底部溪流）
+      { kind: 'sakura', x: 1480, y: 780,  scale: 1.08 },
+      { kind: 'rocks',  x: 1385, y: 820,  scale: 0.9 },
+    ],
+  },
+  2: {
+    // T2 熔火裂隙：黑曜石火炬大道、中環熔岩祭壇火盆、焦土枯木與斷垣殘壁
+    packCenters: [
+      { x: 465,  y: 885 },
+      { x: 840,  y: 625 },
+      { x: 1090, y: 465 },
+      { x: 1280, y: 345 },
+    ],
+    props: [
+      // 起點石橋兩側引路火炬
+      { kind: 'torch',    x: 185,  y: 970,  scale: 0.96 },
+      { kind: 'torch',    x: 345,  y: 1085, scale: 0.96 },
+      // 下段道路兩側熔岩巨石與焦木
+      { kind: 'deadtree', x: 310,  y: 805,  scale: 1.02 },
+      { kind: 'rocks',    x: 590,  y: 955,  scale: 0.98 },
+      { kind: 'wall',     x: 265,  y: 540,  scale: 0.95 },
+      { kind: 'deadtree', x: 470,  y: 380,  scale: 1.06 },
+      // 中段熔岩圓環（約 945, 575）對稱雙火炬與古石碑
+      { kind: 'tablet',   x: 945,  y: 560,  scale: 0.96 },
+      { kind: 'torch',    x: 745,  y: 495,  scale: 1.0 },
+      { kind: 'torch',    x: 1145, y: 655,  scale: 1.0 },
+      { kind: 'rocks',    x: 680,  y: 460,  scale: 0.92 },
+      // 通往 Boss 熔岩橋兩側火炬與斷柱
+      { kind: 'torch',    x: 1165, y: 335,  scale: 1.0 },
+      { kind: 'torch',    x: 1305, y: 445,  scale: 1.0 },
+      { kind: 'pillar',   x: 1060, y: 270,  scale: 0.95 },
+      // Boss 祭壇外圍黑曜石柱與火盆陣
+      { kind: 'pillar',   x: 1305, y: 150,  scale: 1.04 },
+      { kind: 'torch',    x: 1365, y: 85,   scale: 1.0 },
+      { kind: 'pillar',   x: 1585, y: 415,  scale: 1.04 },
+      // 右下熔岩裂谷邊緣奇岩
+      { kind: 'deadtree', x: 1540, y: 780,  scale: 1.05 },
+      { kind: 'rocks',    x: 1420, y: 835,  scale: 0.96 },
+    ],
+  },
+  3: {
+    // T3 寒霜深淵：冰封大道水晶簇、中段雙環冰之拱門與守護雕像、極光神殿外柱
+    packCenters: [
+      { x: 485,  y: 870 },
+      { x: 865,  y: 615 },
+      { x: 1125, y: 440 },
+      { x: 1310, y: 320 },
+    ],
+    props: [
+      { kind: 'crystal',  x: 180,  y: 960,  scale: 0.95 },
+      { kind: 'pillar',   x: 355,  y: 1080, scale: 0.94 },
+      { kind: 'deadtree', x: 325,  y: 785,  scale: 1.0 },
+      { kind: 'crystal',  x: 610,  y: 940,  scale: 1.02 },
+      { kind: 'rocks',    x: 290,  y: 470,  scale: 0.95 },
+      { kind: 'crystal',  x: 495,  y: 330,  scale: 1.08 },
+      // 中段冰環兩翼對稱水晶與聖像（不阻擋直通主橋！）
+      { kind: 'statue',   x: 735,  y: 475,  scale: 1.0 },
+      { kind: 'statue',   x: 1165, y: 705,  scale: 1.0, flip: true },
+      { kind: 'crystal',  x: 675,  y: 525,  scale: 0.92 },
+      { kind: 'crystal',  x: 1225, y: 655,  scale: 0.92 },
+      // 上段神殿冰橋兩側立柱
+      { kind: 'pillar',   x: 1160, y: 310,  scale: 1.0 },
+      { kind: 'pillar',   x: 1320, y: 435,  scale: 1.0 },
+      // 右上冰封星陣競技場外緣
+      { kind: 'arch',     x: 1310, y: 135,  scale: 0.98 },
+      { kind: 'crystal',  x: 1625, y: 425,  scale: 1.06 },
+      { kind: 'pillar',   x: 1795, y: 350,  scale: 1.0 },
+      // 東南冰原晶簇群
+      { kind: 'deadtree', x: 1520, y: 815,  scale: 1.02 },
+      { kind: 'crystal',  x: 1435, y: 855,  scale: 0.94 },
+    ],
+  },
+  4: {
+    // T4 荒漠遺蹟：左翼圓環古祭壇（約 780, 560）、右下綠洲水池（約 1380, 740 嚴格避開水面）、太陽神殿石柱群
+    packCenters: [
+      { x: 470,  y: 880 },
+      { x: 785,  y: 565 },
+      { x: 1085, y: 485 },
+      { x: 1265, y: 360 },
+    ],
+    props: [
+      // 起點古老石階對稱石柱
+      { kind: 'pillar',   x: 175,  y: 955,  scale: 0.98 },
+      { kind: 'pillar',   x: 375,  y: 1090, scale: 0.98 },
+      // 沙丘大道兩側斷垣與碑文
+      { kind: 'wall',     x: 310,  y: 780,  scale: 0.94 },
+      { kind: 'tablet',   x: 615,  y: 935,  scale: 0.95 },
+      { kind: 'rocks',    x: 260,  y: 470,  scale: 0.96 },
+      // 左翼荒漠石環中心古石碑與拱門遺蹟
+      { kind: 'arch',     x: 775,  y: 470,  scale: 0.98 },
+      { kind: 'tablet',   x: 635,  y: 575,  scale: 0.92 },
+      // 綠洲水池外岸（避開 1140..1660, 650..870 水面，只在岸邊點綴枯木與巨石）
+      { kind: 'deadtree', x: 1090, y: 745,  scale: 0.96 },
+      { kind: 'rocks',    x: 1695, y: 695,  scale: 0.92 },
+      { kind: 'tablet',   x: 1410, y: 930,  scale: 0.94 },
+      // 通往太陽圓盤大道兩側神殿柱列
+      { kind: 'pillar',   x: 1095, y: 375,  scale: 1.02 },
+      { kind: 'pillar',   x: 1250, y: 485,  scale: 1.02 },
+      // 右上太陽圓盤 Boss 競技場外環神殿遺蹟
+      { kind: 'statue',   x: 1185, y: 215,  scale: 1.04 },
+      { kind: 'pillar',   x: 1585, y: 415,  scale: 1.04 },
+      { kind: 'pillar',   x: 1815, y: 315,  scale: 1.02 },
+    ],
+  },
+  5: {
+    // T5 暗影裂隙：紫黑符文石橋、中段雙側虛空晶簇祭壇、深淵魔像拱門與幽火炬陣
+    packCenters: [
+      { x: 480,  y: 875 },
+      { x: 875,  y: 610 },
+      { x: 1135, y: 440 },
+      { x: 1320, y: 320 },
+    ],
+    props: [
+      { kind: 'torch',    x: 185,  y: 960,  scale: 0.96 },
+      { kind: 'crystal',  x: 355,  y: 1080, scale: 0.95 },
+      { kind: 'tablet',   x: 330,  y: 785,  scale: 0.96 },
+      { kind: 'crystal',  x: 615,  y: 940,  scale: 1.0 },
+      { kind: 'deadtree', x: 340,  y: 430,  scale: 1.04 },
+      // 中段符文環外翼對稱魔神像與紫晶簇（主橋暢通無阻）
+      { kind: 'statue',   x: 720,  y: 470,  scale: 1.02 },
+      { kind: 'statue',   x: 1180, y: 715,  scale: 1.02, flip: true },
+      { kind: 'torch',    x: 780,  y: 510,  scale: 0.95 },
+      { kind: 'torch',    x: 1120, y: 675,  scale: 0.95 },
+      { kind: 'crystal',  x: 585,  y: 580,  scale: 1.02 },
+      // 上段符文橋引路火炬與立柱
+      { kind: 'torch',    x: 1170, y: 315,  scale: 1.0 },
+      { kind: 'torch',    x: 1320, y: 430,  scale: 1.0 },
+      // 暗影君主法陣外緣拱門與晶簇
+      { kind: 'arch',     x: 1315, y: 130,  scale: 1.02 },
+      { kind: 'crystal',  x: 1615, y: 420,  scale: 1.06 },
+      { kind: 'tablet',   x: 1785, y: 350,  scale: 0.98 },
+      // 東南暗影法陣旁晶石
+      { kind: 'crystal',  x: 1485, y: 815,  scale: 1.04 },
+      { kind: 'deadtree', x: 1565, y: 775,  scale: 1.0 },
+    ],
+  },
+  6: {
+    // T6 風暴天穹：雲海浮空神島！（嚴格將所有建築收於浮島石面內，絕不懸空飄喺外圍雲海！）
+    packCenters: [
+      { x: 510,  y: 850 },
+      { x: 895,  y: 595 },
+      { x: 1145, y: 430 },
+      { x: 1330, y: 310 },
+    ],
+    props: [
+      // 浮島西南入口橋頭對稱聖柱（位於石島邊界內）
+      { kind: 'pillar',   x: 385,  y: 815,  scale: 0.98 },
+      { kind: 'pillar',   x: 545,  y: 935,  scale: 0.98 },
+      // 浮島西翼雷光晶簇與石碑（嚴格處於浮島岩面內 x>360, y>300）
+      { kind: 'crystal',  x: 520,  y: 470,  scale: 1.02 },
+      { kind: 'tablet',   x: 640,  y: 365,  scale: 0.96 },
+      // 中央天穹圓環兩翼對稱守護神像與聖火（不擋中央天橋）
+      { kind: 'statue',   x: 745,  y: 475,  scale: 1.02 },
+      { kind: 'statue',   x: 1160, y: 705,  scale: 1.02, flip: true },
+      { kind: 'torch',    x: 805,  y: 435,  scale: 0.95 },
+      { kind: 'torch',    x: 1215, y: 660,  scale: 0.95 },
+      // 浮島東翼雷暴晶簇（嚴格處於浮島岩面內 x<1620, y<860）
+      { kind: 'crystal',  x: 1410, y: 690,  scale: 1.04 },
+      { kind: 'tablet',   x: 1335, y: 775,  scale: 0.95 },
+      // 天穹長橋神殿立柱列
+      { kind: 'pillar',   x: 1175, y: 310,  scale: 1.02 },
+      { kind: 'pillar',   x: 1325, y: 425,  scale: 1.02 },
+      // 風暴古龍圓盤外緣聖殿柱與拱門
+      { kind: 'arch',     x: 1325, y: 130,  scale: 1.0 },
+      { kind: 'pillar',   x: 1595, y: 405,  scale: 1.04 },
+    ],
+  },
 };
 
 export const world = {
   t: 0,
   props: [],
+  ambientMotes: [],
   monsters: [],
   dyingMonsters: [],
   boss: null,
@@ -183,13 +390,15 @@ function checkAndUseIcd(key, baseSec) {
   return true;
 }
 
-/* 產生裂隙地圖：Method-A 24 件立體 Prop＋預分布怪包＋右上圓形競技場巨型 Boss */
+/* 產生裂隙地圖：手工精雕關卡佈景＋主路怪群分佈＋右上圓形競技場巨型 Boss */
 export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   S.mapTier = clamp(tier, 1, 6);
   if (!keepLoop) S.mapLoop = 1;
   const mDef = MAPS[S.mapTier];
+  const layout = BIOME_STAGE_LAYOUTS[S.mapTier] || BIOME_STAGE_LAYOUTS[1];
 
   world.props = [];
+  world.ambientMotes = [];
   world.monsters = [];
   world.dyingMonsters = [];
   world.projectiles = [];
@@ -217,29 +426,35 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   world.camX = heroEnt.x;
   world.camY = heroEnt.y;
 
-  /* 鋪設 24 件 Method-A 場景物件（避開出生點、主幹道中心與 Boss 競技場中心） */
-  for (let i = 0; i < 24; i++) {
-    const pKind = mDef.props[i % mDef.props.length];
-    const spec = PROP_SPECS[pKind] || PROP_SPECS.rocks;
-    let px = 200;
-    let py = 200;
-    for (let tries = 0; tries < 18; tries++) {
-      px = rnd(130, WORLD_W - 130);
-      py = rnd(140, WORLD_H - 130);
-      const dStart = Math.hypot(px - START_POS.x, py - START_POS.y);
-      const dBoss = Math.hypot(px - BOSS_ARENA.x, py - BOSS_ARENA.y);
-      if (dStart > 165 && (dBoss > BOSS_ARENA.r + 35 || Math.abs(dBoss - BOSS_ARENA.r) < 18)) break;
-    }
-    world.props.push({ kind: pKind, x: px, y: py, w: spec.w, h: spec.h, colR: spec.colR });
+  /* 鋪設該生態層專屬嘅手工精雕場景地標（對稱迎賓柱、環島祭壇、道路護欄、自然群落） */
+  for (const pDef of layout.props) {
+    const spec = PROP_SPECS[pDef.kind] || PROP_SPECS.rocks;
+    const sc = pDef.scale || 1.0;
+    world.props.push({
+      kind: pDef.kind,
+      x: pDef.x,
+      y: pDef.y,
+      w: Math.round(spec.w * sc),
+      h: Math.round(spec.h * sc),
+      colR: Math.round(spec.colR * sc),
+      flip: !!pDef.flip,
+    });
   }
 
-  /* 沿左下石路→中段環路→右上競技場分布 4 大怪包（嚴格對齊地面插畫道路與圓環！） */
-  const packCenters = [
-    { x: 485,  y: 865 },
-    { x: 835,  y: 615 },
-    { x: 660,  y: 470 },
-    { x: 1185, y: 395 },
-  ];
+  /* 生成 28 粒生態環境微粒（草原櫻瓣螢光、熔火火星、寒霜雪花、荒漠金塵、暗影紫霧、天穹雷光） */
+  for (let i = 0; i < 28; i++) {
+    world.ambientMotes.push({
+      x: rnd(80, WORLD_W - 80),
+      y: rnd(80, WORLD_H - 80),
+      r: rnd(1.6, 3.6),
+      spdX: rnd(-14, 18),
+      spdY: S.mapTier === 2 || S.mapTier === 5 ? rnd(-22, -8) : rnd(8, 22),
+      phase: rnd(0, Math.PI * 2),
+    });
+  }
+
+  /* 沿左下石路→中段環路→右上競技場前大道分布 4 大怪包（嚴格對齊地面道路並自動推開障礙底座！） */
+  const packCenters = layout.packCenters;
 
   let monIdSeq = 1;
   for (let pIdx = 0; pIdx < packCenters.length; pIdx++) {
@@ -251,14 +466,14 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
       const hpScale = mDef.hpMul * (1 + (S.mapLoop - 1) * 0.14) * (isElite ? 3.2 : 1);
       const maxHp = Math.round(tDef.hp * hpScale);
       const shield = isElite && S.mapTier === 3 ? Math.round(maxHp * 0.25) : 0;
-      world.monsters.push({
+      const monEnt = {
         id: monIdSeq++,
         name: isElite ? `精英·${tDef.name}` : tDef.name,
         spr: tDef.spr,
         isElite,
         isBoss: false,
-        x: clamp(c.x + rnd(-145, 145), 90, WORLD_W - 90),
-        y: clamp(c.y + rnd(-115, 115), 100, WORLD_H - 90),
+        x: clamp(c.x + rnd(-120, 120), 90, WORLD_W - 90),
+        y: clamp(c.y + rnd(-90, 90), 100, WORLD_H - 90),
         r: isElite ? 28 : 21,
         scale: isElite ? 1.28 : 1.0,
         hp: maxHp,
@@ -280,7 +495,9 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
         poisonDps: 0,
         kbX: 0,
         kbY: 0,
-      });
+      };
+      resolvePropCollision(monEnt, monEnt.r * 0.75);
+      world.monsters.push(monEnt);
     }
   }
 
@@ -1684,15 +1901,24 @@ function updateMonsters(dt) {
   }
 }
 
-/* ================= 渲染管線（等角地圖＋Method-A Y 軸深度排序＋加色 VFX＋第 6 階段防重疊光柱） ================= */
+/* ================= 渲染管線（等角地圖＋手工場景光影＋Y 軸深度排序＋加色 VFX＋防重疊光柱） ================= */
+const BIOME_MOTE_COLORS = {
+  1: ['rgba(255, 198, 218, 0.72)', 'rgba(218, 255, 168, 0.65)'], // 櫻瓣與草原螢光
+  2: ['rgba(255, 132, 42, 0.85)',  'rgba(255, 212, 96, 0.78)'],  // 熔岩火星
+  3: ['rgba(225, 245, 255, 0.82)', 'rgba(135, 215, 255, 0.72)'], // 寒霜雪晶
+  4: ['rgba(255, 224, 152, 0.62)', 'rgba(245, 192, 108, 0.55)'], // 荒漠金沙
+  5: ['rgba(192, 128, 255, 0.75)', 'rgba(130, 88, 235, 0.68)'],  // 暗影虛空微粒
+  6: ['rgba(142, 228, 255, 0.85)', 'rgba(255, 244, 180, 0.78)'], // 天穹雷光微粒
+};
+
 export function renderWorld(canvas, ctx) {
   const W = canvas.clientWidth || 380;
   const H = canvas.clientHeight || 380;
   if (!W || !H) return;
 
   const mDef = MAPS[S.mapTier];
-  /* 英雄約佔畫面高度 15% 嘅標準鏡頭縮放 */
-  const camScale = clamp(H / 470, 0.82, 1.32);
+  /* 廣角精緻鏡頭比例：視野更開闊、角色與場景地標比例更協調 */
+  const camScale = clamp(H / 540, 0.76, 1.18);
   const viewW = W / camScale;
   const viewH = H / camScale;
 
@@ -1713,22 +1939,22 @@ export function renderWorld(canvas, ctx) {
   ctx.scale(camScale, camScale);
   ctx.translate(-camLeft, -camTop);
 
-  /* 1. 鋪設 Method-A 全景地面插畫（單張完整 1920×1280 對齊左下入口、中段圓環與右上 Boss 競技場！） */
+  /* 1. 鋪設全景地面插畫（單張完整 1920×1280 對齊左下入口、中段圓環與右上 Boss 競技場） */
   const gImg = getImage(mapGroundUrl(S.mapTier));
   if (gImg) {
     ctx.drawImage(gImg, 0, 0, WORLD_W, WORLD_H);
   }
 
-  /* 繪製左下→右上主石路指引紋與右上圓形 Boss 競技場魔法陣 */
+  /* 右上 Boss 祭壇呼吸符文光陣（柔和融入地面石陣） */
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 235, 175, 0.24)';
-  ctx.lineWidth = 4;
+  const arenaPulse = 0.14 + 0.06 * Math.sin(world.t * 2.2);
+  ctx.strokeStyle = `rgba(255, 228, 158, ${arenaPulse.toFixed(3)})`;
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([12, 8]);
   ctx.beginPath();
-  ctx.ellipse(BOSS_ARENA.x, BOSS_ARENA.y, BOSS_ARENA.r, BOSS_ARENA.r * 0.62, 0, 0, Math.PI * 2);
+  ctx.ellipse(BOSS_ARENA.x, BOSS_ARENA.y, BOSS_ARENA.r * 0.96, BOSS_ARENA.r * 0.58, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(BOSS_ARENA.x, BOSS_ARENA.y, BOSS_ARENA.r * 0.72, BOSS_ARENA.r * 0.45, 0, 0, Math.PI * 2);
-  ctx.stroke();
+  ctx.setLineDash([]);
   ctx.restore();
 
   /* 2. 地面持續傷害區（火地／毒雲／熔岩裂紋／虛空裂隙） */
@@ -1742,7 +1968,7 @@ export function renderWorld(canvas, ctx) {
     ctx.ellipse(gz.x, gz.y, gz.r, gz.r * 0.52, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = col;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
   }
@@ -1751,7 +1977,7 @@ export function renderWorld(canvas, ctx) {
   const drawables = [];
 
   for (const p of world.props) {
-    if (p.x + p.w < camLeft || p.x - p.w > camLeft + viewW || p.y + p.h < camTop || p.y - p.h > camTop + viewH) continue;
+    if (p.x + p.w < camLeft - 40 || p.x - p.w > camLeft + viewW + 40 || p.y + p.h < camTop - 40 || p.y - p.h > camTop + viewH + 40) continue;
     drawables.push({ y: p.y, type: 'prop', obj: p });
   }
   for (const d of world.dyingMonsters) {
@@ -1793,12 +2019,12 @@ export function renderWorld(canvas, ctx) {
     ctx.translate(bx, by);
     ctx.rotate(b.angle + Math.PI / 2);
     ctx.fillStyle = '#e8f4ff';
-    ctx.strokeStyle = '#2c2822';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#1b222c';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.moveTo(0, -14);
-    ctx.lineTo(5, 8);
-    ctx.lineTo(-5, 8);
+    ctx.moveTo(0, -13);
+    ctx.lineTo(4.5, 7);
+    ctx.lineTo(-4.5, 7);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -1809,22 +2035,25 @@ export function renderWorld(canvas, ctx) {
     drawProjectile(ctx, p);
   }
 
-  /* 5. 黑底加色混合（globalCompositeOperation = 'lighter'）技能特效、金色電弧與三級屬性命中爆效 */
+  /* 5. 黑底加色混合技能特效、金色電弧與三級屬性命中爆效 */
   drawAdditiveVfx(ctx);
 
-  /* 6. 第 6 階段：掉寶光柱（白／藍／黃／通貨／橙紅傳奇擎天光柱）與自動垂直防重疊名牌 */
+  /* 5b. 生態環境懸浮微粒（花瓣／火星／冰晶／星塵） */
+  drawAmbientMotes(ctx, camLeft, camTop, viewW, viewH);
+
+  /* 6. 掉寶光柱與自動垂直防重疊名牌 */
   drawLootBeamsAndLabels(ctx, camLeft, camTop, viewW, viewH, camScale);
 
-  /* 7. 傷害跳字（暴擊金色放大彈跳） */
+  /* 7. 傷害跳字（清晰精悍字級＋暴擊彈跳） */
   for (const f of world.floats) {
     const pr = f.t / f.dur;
-    const pop = f.isCrit ? (pr < 0.18 ? 0.6 + (pr / 0.18) * 0.85 : 1.45 - pr * 0.35) : 1;
+    const pop = f.isCrit ? (pr < 0.18 ? 0.65 + (pr / 0.18) * 0.7 : 1.35 - pr * 0.28) : 1;
     ctx.save();
     ctx.globalAlpha = clamp(1 - Math.max(0, pr - 0.55) / 0.45, 0, 1);
-    ctx.font = `900 ${Math.round(f.size * pop)}px "Noto Sans TC", sans-serif`;
+    ctx.font = `800 ${Math.round(f.size * 0.92 * pop)}px "Plus Jakarta Sans", "Noto Sans TC", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = 'rgba(18, 14, 10, 0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(10, 14, 20, 0.88)';
     ctx.strokeText(f.txt, f.x, f.y);
     ctx.fillStyle = f.color;
     ctx.fillText(f.txt, f.x, f.y);
@@ -1833,19 +2062,83 @@ export function renderWorld(canvas, ctx) {
 
   ctx.restore();
 
-  /* 8. 右上袖珍小地圖雷達（螢幕座標） */
+  /* 8. 舞台邊緣柔和暗角（突顯中央戰鬥焦點）與精巧雷達 */
+  const vig = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.36, W * 0.5, H * 0.5, Math.max(W, H) * 0.74);
+  vig.addColorStop(0, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(6,10,16,0.28)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, 0, W, H);
+
   drawMiniRadar(ctx, W, H);
+}
+
+function drawAmbientMotes(ctx, camLeft, camTop, viewW, viewH) {
+  const cols = BIOME_MOTE_COLORS[S.mapTier] || BIOME_MOTE_COLORS[1];
+  ctx.save();
+  for (let i = 0; i < world.ambientMotes.length; i++) {
+    const m = world.ambientMotes[i];
+    const mx = ((m.x + world.t * m.spdX + Math.sin(world.t * 1.6 + m.phase) * 18) % WORLD_W + WORLD_W) % WORLD_W;
+    const my = ((m.y + world.t * m.spdY) % WORLD_H + WORLD_H) % WORLD_H;
+    if (mx < camLeft - 20 || mx > camLeft + viewW + 20 || my < camTop - 20 || my > camTop + viewH + 20) continue;
+    const twinkle = 0.45 + 0.45 * Math.sin(world.t * 3.1 + m.phase);
+    ctx.globalAlpha = twinkle;
+    ctx.fillStyle = cols[i % cols.length];
+    ctx.beginPath();
+    ctx.arc(mx, my, m.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawProp(ctx, p) {
   const img = getImage(propUrl(p.kind));
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  /* 柔和接地投影（漸層橢圓取代生硬黑塊） */
+  const shR = p.colR * 1.45;
+  const shGrad = ctx.createRadialGradient(p.x, p.y + 3, 2, p.x, p.y + 3, shR);
+  shGrad.addColorStop(0, 'rgba(8, 12, 16, 0.38)');
+  shGrad.addColorStop(1, 'rgba(8, 12, 16, 0)');
+  ctx.save();
+  ctx.translate(p.x, p.y + 3);
+  ctx.scale(1, 0.46);
+  ctx.fillStyle = shGrad;
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 4, p.colR * 1.25, p.colR * 0.52, 0, 0, Math.PI * 2);
+  ctx.arc(0, 0, shR, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
+
+  /* 火炬暖光／魔法水晶環境輝光 */
+  if (p.kind === 'torch' || p.kind === 'crystal') {
+    const flick = 0.78 + 0.22 * Math.sin(world.t * 7.5 + p.x * 0.1);
+    const glowR = p.kind === 'torch' ? 68 : 62;
+    const glowY = p.kind === 'torch' ? p.y - p.h * 0.72 : p.y - p.h * 0.38;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createRadialGradient(p.x, glowY, 3, p.x, glowY, glowR);
+    if (p.kind === 'torch') {
+      g.addColorStop(0, `rgba(255, 168, 62, ${(0.34 * flick).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255, 110, 20, 0)');
+    } else {
+      g.addColorStop(0, `rgba(178, 122, 255, ${(0.28 * flick).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(110, 80, 255, 0)');
+    }
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, glowY, glowR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   if (img) {
-    ctx.drawImage(img, p.x - p.w / 2, p.y - p.h + 12, p.w, p.h);
+    /* 按已去白邊圖片嘅真實長寬比繪製，唔變形拉扯 */
+    const asp = img.naturalWidth / Math.max(1, img.naturalHeight);
+    const drawH = p.h;
+    const drawW = drawH * asp;
+    ctx.save();
+    ctx.translate(p.x, p.y + 10);
+    if (p.flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -1878,24 +2171,29 @@ function drawHero(ctx) {
   }
 
   const img = getHeroFrame(hDef.spr, act, idx, special);
-  const drawH = 84;
+  const drawH = 80;
   const asp = img ? img.naturalWidth / Math.max(1, img.naturalHeight) : 1;
   const drawW = drawH * asp;
 
   ctx.save();
-  /* 腳底光環＋陰影 */
-  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  /* 腳底定位柔光環＋陰影 */
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
   ctx.beginPath();
-  ctx.ellipse(heroEnt.x, heroEnt.y + 4, 24, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(heroEnt.x, heroEnt.y + 4, 22, 8.5, 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 232, 165, 0.36)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(heroEnt.x, heroEnt.y + 4, 24, 9.5, 0, 0, Math.PI * 2);
+  ctx.stroke();
 
   /* 極光手套相位環／不屈護盾球 */
   if (world.compiled?.charStats.hasLeg('leg_auroragloves')) {
     const pCol = ['#ff6b4a', '#4fc3e8', '#f5c527'][world.auroraPhase % 3];
     ctx.strokeStyle = pCol;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(heroEnt.x, heroEnt.y + 2, 29, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(heroEnt.x, heroEnt.y + 2, 28, 11.5, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
@@ -1908,10 +2206,10 @@ function drawHero(ctx) {
   }
 
   if (heroEnt.shield > 0) {
-    ctx.strokeStyle = 'rgba(110, 210, 255, 0.85)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(110, 210, 255, 0.82)';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(heroEnt.x, heroEnt.y - 32, 38, 0, Math.PI * 2);
+    ctx.arc(heroEnt.x, heroEnt.y - 30, 36, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.restore();
@@ -1920,14 +2218,14 @@ function drawHero(ctx) {
 function drawPet(ctx, petDef) {
   const act = heroEnt.petAtkT > 1.7 ? 'attack' : heroEnt.state === 'Move' ? 'run' : 'idle';
   const img = getPetFrame(petDef.spr, petDef.isPetFolder, act, world.t);
-  const drawH = 54;
+  const drawH = 50;
   const asp = img ? img.naturalWidth / Math.max(1, img.naturalHeight) : 1;
   const drawW = drawH * asp;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillStyle = 'rgba(0,0,0,0.24)';
   ctx.beginPath();
-  ctx.ellipse(heroEnt.petX, heroEnt.petY + 3, 15, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(heroEnt.petX, heroEnt.petY + 3, 14, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
   if (img) {
     ctx.translate(heroEnt.petX, heroEnt.petY + 5);
@@ -1944,7 +2242,7 @@ function drawDecoy(ctx, dec) {
   ctx.save();
   ctx.globalAlpha = 0.55 * (1 - dec.t / dec.dur);
   ctx.filter = 'hue-rotate(240deg) brightness(0.8)';
-  ctx.drawImage(img, dec.x - 36, dec.y - 74, 72, 82);
+  ctx.drawImage(img, dec.x - 34, dec.y - 70, 68, 78);
   ctx.restore();
 }
 
@@ -1958,46 +2256,46 @@ function drawMonster(ctx, m) {
   } else if (m.moving) act = 'run';
 
   const img = getMonsterFrame(m.spr, act, m.animT, prog);
-  const baseH = m.isBoss ? 128 : 68 * m.scale;
+  const baseH = m.isBoss ? 124 : 64 * m.scale;
   const asp = img ? img.naturalWidth / Math.max(1, img.naturalHeight) : 1;
   const drawW = baseH * asp;
 
   ctx.save();
-  /* 精英金色底環／Boss 紫紅威壓環 */
+  /* 精英金色底環／Boss 緋紅威壓環 */
   if (m.isElite) {
-    ctx.strokeStyle = m.isBoss ? 'rgba(255, 75, 95, 0.7)' : 'rgba(255, 205, 55, 0.65)';
-    ctx.lineWidth = m.isBoss ? 3.5 : 2.5;
+    ctx.strokeStyle = m.isBoss ? 'rgba(255, 82, 104, 0.72)' : 'rgba(245, 198, 66, 0.65)';
+    ctx.lineWidth = m.isBoss ? 2.8 : 2;
     ctx.beginPath();
-    ctx.ellipse(m.x, m.y + 3, m.r * 1.15, m.r * 0.48, 0, 0, Math.PI * 2);
+    ctx.ellipse(m.x, m.y + 3, m.r * 1.12, m.r * 0.46, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
   ctx.beginPath();
-  ctx.ellipse(m.x, m.y + 4, m.r * 0.9, m.r * 0.36, 0, 0, Math.PI * 2);
+  ctx.ellipse(m.x, m.y + 4, m.r * 0.88, m.r * 0.35, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (img) {
     ctx.save();
     ctx.translate(m.x, m.y + 8);
     ctx.scale(m.face, 1);
-    if (m.hitFlash > 0) ctx.filter = 'brightness(2.3)';
+    if (m.hitFlash > 0) ctx.filter = 'brightness(2.2)';
     else if (m.slowT > 0) ctx.filter = 'hue-rotate(175deg) saturate(1.4)';
     ctx.drawImage(img, -drawW / 2, -baseH, drawW, baseH);
     ctx.restore();
   }
 
-  /* 頭頂小血條（非滿血或精英時顯示） */
+  /* 精巧頭頂血條（圓角細條） */
   if (!m.isBoss && (m.hp < m.maxHp || m.isElite)) {
-    const bw = m.isElite ? 48 : 34;
+    const bw = m.isElite ? 44 : 30;
     const bx = m.x - bw / 2;
-    const by = m.y - baseH - 4;
-    ctx.fillStyle = 'rgba(15,15,18,0.8)';
-    ctx.fillRect(bx - 1, by - 1, bw + 2, 6);
-    ctx.fillStyle = m.isElite ? '#ff9f1c' : '#ec4366';
-    ctx.fillRect(bx, by, bw * clamp(m.hp / m.maxHp, 0, 1), 4);
+    const by = m.y - baseH - 3;
+    ctx.fillStyle = 'rgba(10, 14, 20, 0.78)';
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
+    ctx.fillStyle = m.isElite ? '#f59f00' : '#f03e5e';
+    ctx.fillRect(bx, by, bw * clamp(m.hp / m.maxHp, 0, 1), 3);
     if (m.shield > 0) {
-      ctx.fillStyle = '#5ce1e6';
-      ctx.fillRect(bx, by - 3, bw * clamp(m.shield / Math.max(1, m.maxShield), 0, 1), 2.5);
+      ctx.fillStyle = '#4dabf7';
+      ctx.fillRect(bx, by - 2.5, bw * clamp(m.shield / Math.max(1, m.maxShield), 0, 1), 2);
     }
   }
   ctx.restore();
@@ -2007,7 +2305,7 @@ function drawDyingMonster(ctx, d) {
   const p = d.t / d.dur;
   const img = getMonsterFrame(d.spr, 'death', d.t, p);
   if (!img) return;
-  const baseH = 68 * (d.scale || 1);
+  const baseH = 64 * (d.scale || 1);
   const drawW = baseH * (img.naturalWidth / Math.max(1, img.naturalHeight));
   ctx.save();
   ctx.globalAlpha = clamp(1 - p, 0, 1);
@@ -2025,17 +2323,17 @@ function drawPortal(ctx, pt) {
   if (img) {
     ctx.save();
     ctx.rotate(pt.t * 2.4);
-    ctx.drawImage(img, -54, -54, 108, 108);
+    ctx.drawImage(img, -52, -52, 104, 104);
     ctx.restore();
   }
   ctx.globalCompositeOperation = 'source-over';
-  ctx.font = '900 12.5px "Noto Sans TC", sans-serif';
+  ctx.font = '800 11.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
   ctx.lineWidth = 3;
-  ctx.strokeStyle = '#000';
-  ctx.strokeText('🌀 下一輪裂隙', 0, -56);
+  ctx.strokeStyle = 'rgba(8,12,18,0.9)';
+  ctx.strokeText('🌀 下一輪裂隙', 0, -54);
   ctx.fillStyle = '#7bf1a8';
-  ctx.fillText('🌀 下一輪裂隙', 0, -56);
+  ctx.fillText('🌀 下一輪裂隙', 0, -54);
   ctx.restore();
 }
 
@@ -2048,11 +2346,11 @@ function drawProjectile(ctx, p) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.fillStyle = col;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 15, 6, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, 14, 5.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#fff';
   ctx.beginPath();
-  ctx.ellipse(3, 0, 8, 3, 0, 0, Math.PI * 2);
+  ctx.ellipse(3, 0, 7.5, 2.8, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -2099,7 +2397,7 @@ function drawAdditiveVfx(ctx) {
       ctx.drawImage(goldArcImg, -dist / 2 - 12, -28, dist + 24, 56);
     } else {
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       const midX = (b.x1 + b.x2) / 2 + rnd(-10, 10);
@@ -2108,7 +2406,7 @@ function drawAdditiveVfx(ctx) {
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
       ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
     }
     ctx.restore();
@@ -2131,7 +2429,7 @@ function drawAdditiveVfx(ctx) {
   ctx.restore();
 }
 
-/* 第 6 階段：掉寶光柱＋名牌垂直防重疊演算法 */
+/* 第 6 階段：掉寶光柱＋精巧防重疊名牌 */
 function drawLootBeamsAndLabels(ctx, camLeft, camTop, viewW, viewH, camScale) {
   const visibleLoots = [];
 
@@ -2143,76 +2441,72 @@ function drawLootBeamsAndLabels(ctx, camLeft, camTop, viewW, viewH, camScale) {
     }
     if (l.x < camLeft - 60 || l.x > camLeft + viewW + 60 || l.y < camTop - 80 || l.y > camTop + viewH + 60) continue;
 
-    /* 光柱繪製：白裝無光柱、藍裝矮藍光、黃裝金中光柱、通貨青紫中光柱、傳奇橙紅擎天高光柱 */
     let beamH = 0;
     let beamCol = null;
     if (l.kind !== 'item') {
-      beamH = l.kind === 'shard' ? 115 : 82;
+      beamH = l.kind === 'shard' ? 108 : 74;
       beamCol = l.kind === 'shard' ? '#ff922b' : '#20c997';
     } else if (l.rarity === 1) {
-      beamH = 44;
+      beamH = 40;
       beamCol = '#4dabf7';
     } else if (l.rarity === 2) {
-      beamH = 86;
+      beamH = 78;
       beamCol = '#fcc419';
     } else if (l.rarity === 3) {
-      beamH = 168;
+      beamH = 156;
       beamCol = '#ff5400';
     }
 
     ctx.save();
-    /* 地面寶物光點 */
     ctx.fillStyle = beamCol || '#adb5bd';
     ctx.beginPath();
-    ctx.ellipse(l.x, l.y, l.rarity === 3 ? 13 : 8, l.rarity === 3 ? 6 : 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(l.x, l.y, l.rarity === 3 ? 12 : 7, l.rarity === 3 ? 5.5 : 3.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (beamH > 0 && beamCol) {
       ctx.globalCompositeOperation = 'lighter';
-      const pulse = 0.82 + 0.18 * Math.sin(world.t * 6 + l.x);
-      const bw = l.rarity === 3 ? 18 : 10;
+      const pulse = 0.84 + 0.16 * Math.sin(world.t * 6 + l.x);
+      const bw = l.rarity === 3 ? 15 : 8;
       const grad = ctx.createLinearGradient(l.x, l.y, l.x, l.y - beamH);
       grad.addColorStop(0, beamCol);
       grad.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.globalAlpha = 0.78 * pulse;
+      ctx.globalAlpha = 0.76 * pulse;
       ctx.fillStyle = grad;
       ctx.fillRect(l.x - bw / 2, l.y - beamH, bw, beamH);
 
       if (l.rarity === 3) {
         ctx.fillStyle = '#fff3bf';
-        ctx.fillRect(l.x - 3, l.y - beamH * 0.9, 6, beamH * 0.9);
+        ctx.fillRect(l.x - 2.2, l.y - beamH * 0.9, 4.4, beamH * 0.9);
       }
     }
     ctx.restore();
     visibleLoots.push(l);
   }
 
-  /* 地面名牌自動垂直防重疊排列 */
+  /* 地面名牌自動垂直防重疊排列（更纖巧通透標籤） */
   visibleLoots.sort((a, b) => b.y - a.y);
   const placedBoxes = [];
   ctx.save();
-  ctx.font = '900 11.5px "Noto Sans TC", sans-serif';
+  ctx.font = '700 10.5px "Plus Jakarta Sans", "Noto Sans TC", sans-serif';
 
   for (const l of visibleLoots) {
-    const padX = 8;
-    const boxH = 21;
+    const padX = 7;
+    const boxH = 18;
     const boxW = Math.ceil(ctx.measureText(l.label).width) + padX * 2;
     let lx = l.x - boxW / 2;
-    let ly = l.y - 28;
+    let ly = l.y - 25;
 
-    /* 若與已放置標籤重疊，自動向上推開 */
     let guard = 0;
     while (guard < 12) {
       const hit = placedBoxes.find(
         (b) => !(lx + boxW + 3 < b.x || lx > b.x + b.w + 3 || ly + boxH + 2 < b.y || ly > b.y + b.h + 2)
       );
       if (!hit) break;
-      ly = hit.y - boxH - 3;
+      ly = hit.y - boxH - 2;
       guard++;
     }
     placedBoxes.push({ x: lx, y: ly, w: boxW, h: boxH });
 
-    /* 記錄螢幕點擊框方便玩家一撳即執 */
     l.screenLabelRect = {
       x: (lx - camLeft) * camScale,
       y: (ly - camTop) * camScale,
@@ -2220,17 +2514,17 @@ function drawLootBeamsAndLabels(ctx, camLeft, camTop, viewW, viewH, camScale) {
       h: boxH * camScale,
     };
 
-    const bg = l.rarity === 3 ? 'rgba(90, 24, 4, 0.94)' : 'rgba(20, 22, 26, 0.88)';
+    const bg = l.rarity === 3 ? 'rgba(68, 20, 6, 0.92)' : 'rgba(13, 17, 24, 0.84)';
     const border = l.kind !== 'item'
       ? (l.kind === 'shard' ? '#ff922b' : '#20c997')
-      : (RARITY_INFO[l.rarity]?.beam || '#868e96');
-    const txtCol = l.rarity === 3 ? '#ffd8a8' : border;
+      : (RARITY_INFO[l.rarity]?.beam || 'rgba(173, 181, 189, 0.65)');
+    const txtCol = l.rarity === 3 ? '#ffe0b2' : border;
 
     ctx.fillStyle = bg;
     ctx.strokeStyle = border;
-    ctx.lineWidth = l.rarity === 3 ? 2.2 : 1.5;
+    ctx.lineWidth = l.rarity === 3 ? 1.6 : 1;
     ctx.beginPath();
-    ctx.roundRect(lx, ly, boxW, boxH, 6);
+    ctx.roundRect(lx, ly, boxW, boxH, 5);
     ctx.fill();
     ctx.stroke();
 
@@ -2243,28 +2537,37 @@ function drawLootBeamsAndLabels(ctx, camLeft, camTop, viewW, viewH, camScale) {
 }
 
 function drawMiniRadar(ctx, W, H) {
-  const rw = 82;
-  const rh = 60;
-  const rx = 10;
-  const ry = H - rh - 52;
-  if (ry < 75) return;
+  const rw = 74;
+  const rh = 48;
+  const rx = 8;
+  const ry = 58;
+  if (H < 185) return;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(16, 22, 30, 0.68)';
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-  ctx.lineWidth = 1.5;
+  ctx.fillStyle = 'rgba(10, 15, 24, 0.62)';
+  ctx.strokeStyle = 'rgba(235, 214, 172, 0.24)';
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(rx, ry, rw, rh, 8);
+  ctx.roundRect(rx, ry, rw, rh, 7);
   ctx.fill();
   ctx.stroke();
 
   const sx = (x) => rx + (x / WORLD_W) * rw;
   const sy = (y) => ry + (y / WORLD_H) * rh;
 
+  /* 繪出微縮石路導引線 */
+  ctx.strokeStyle = 'rgba(255, 232, 185, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(sx(START_POS.x), sy(START_POS.y));
+  ctx.lineTo(sx(880), sy(610));
+  ctx.lineTo(sx(BOSS_ARENA.x), sy(BOSS_ARENA.y));
+  ctx.stroke();
+
   for (const m of world.monsters) {
     if (m.hp <= 0) continue;
-    ctx.fillStyle = m.isBoss ? '#ff3b5c' : m.isElite ? '#ffd43b' : 'rgba(255,120,120,0.75)';
-    const r = m.isBoss ? 3.5 : 1.8;
+    ctx.fillStyle = m.isBoss ? '#ff4d6d' : m.isElite ? '#fcc419' : 'rgba(255, 135, 135, 0.72)';
+    const r = m.isBoss ? 3.2 : 1.5;
     ctx.beginPath();
     ctx.arc(sx(m.x), sy(m.y), r, 0, Math.PI * 2);
     ctx.fill();
@@ -2272,18 +2575,18 @@ function drawMiniRadar(ctx, W, H) {
   for (const l of world.loots) {
     if (l.rarity === 3) {
       ctx.fillStyle = '#ff922b';
-      ctx.fillRect(sx(l.x) - 2, sy(l.y) - 2, 4, 4);
+      ctx.fillRect(sx(l.x) - 1.8, sy(l.y) - 1.8, 3.6, 3.6);
     }
   }
   if (world.portal) {
     ctx.fillStyle = '#20c997';
     ctx.beginPath();
-    ctx.arc(sx(world.portal.x), sy(world.portal.y), 3.5, 0, Math.PI * 2);
+    ctx.arc(sx(world.portal.x), sy(world.portal.y), 3, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
-  ctx.arc(sx(heroEnt.x), sy(heroEnt.y), 3, 0, Math.PI * 2);
+  ctx.arc(sx(heroEnt.x), sy(heroEnt.y), 2.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }

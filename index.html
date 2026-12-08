@@ -3,19 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="description" content="《掛住去冒險 · 重生版》— Q 版奇幻等角刷寶放置社交 RPG，自由插槽流派構築、六大裂隙地圖與即時聊天解謎。" />
+  <meta name="theme-color" content="#0b1019" />
   <link rel="icon" href="data:," />
   <title>掛住去冒險 · 重生版</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <!-- 開場精靈載入遮罩 -->
+  <!-- 開場載入遮罩 -->
   <div id="bootOverlay">
     <div class="bootCard">
-      <div class="bootBadge">Q 版奇幻刷寶放置 RPG</div>
+      <span class="bootEyebrow">ISOMETRIC LOOT &amp; IDLE ARPG</span>
       <h1>掛住去冒險</h1>
       <p id="bootMsg">正在喚醒英雄與裂隙精靈…</p>
       <div class="bootBar"><i id="bootFill"></i></div>
@@ -23,43 +24,54 @@
   </div>
 
   <div id="app" data-chat="q">
-    <!-- 頂部 HUD（完全零戰力數字，純狀態＋資源） -->
+    <!-- 頂部精巧單行狀態列（零戰力數字，純狀態＋資源） -->
     <header id="hud">
       <button id="heroQuickBtn" class="heroChip" type="button" title="點擊切換英雄">
         <div class="avatarWrap">
           <img id="hudHeroImg" alt="英雄" src="assets/heroes/swordswoman24-idle1.webp" />
         </div>
         <div class="heroMeta">
-          <div class="hname"><span id="hudHeroName">小嵐</span><span class="lv" id="hudLv">Lv.1</span></div>
-          <div class="xpbar"><i id="hudXpFill"></i></div>
+          <div class="hname">
+            <span id="hudHeroName">小嵐</span>
+            <span class="lv" id="hudLv">Lv.1</span>
+          </div>
+          <div class="xpbar" title="等級經驗"><i id="hudXpFill"></i></div>
         </div>
       </button>
 
       <div class="vitals">
         <div class="vrow">
-          <span class="vlbl hp">生命</span>
-          <div class="vbar hp"><i id="hudHpFill"></i></div>
-          <span class="vnum" id="hudHpTxt">100/100</span>
+          <span class="vlbl hp">HP</span>
+          <div class="vbar hp">
+            <i id="hudHpFill"></i>
+            <span class="vnum" id="hudHpTxt">100/100</span>
+          </div>
         </div>
         <div class="vrow">
-          <span class="vlbl mp">魔力</span>
-          <div class="vbar mp"><i id="hudMpFill"></i></div>
-          <span class="vnum" id="hudMpTxt">64/64</span>
+          <span class="vlbl mp">MP</span>
+          <div class="vbar mp">
+            <i id="hudMpFill"></i>
+            <span class="vnum" id="hudMpTxt">64/64</span>
+          </div>
         </div>
       </div>
 
       <div class="resCluster">
-        <span class="res" title="金幣">🪙 <b id="hudGold">0</b></span>
-        <span class="res" title="傳奇碎片（12塊換自選傳奇）">🔶 <b id="hudLegShard">99</b></span>
+        <span class="res" title="金幣">
+          <i class="resDot gold"></i><b id="hudGold">0</b>
+        </span>
+        <span class="res" title="傳奇碎片（12塊換自選傳奇）">
+          <i class="resDot shard"></i><b id="hudLegShard">99</b>
+        </span>
         <button id="sfxToggleBtn" class="iconPill" type="button" title="音效開關">🔊</button>
       </div>
     </header>
 
-    <!-- 上半屏：等角刷圖自動／手動戰鬥舞台 -->
+    <!-- 上半屏：全幅開闊等角戰鬥舞台 -->
     <main id="stageWrap">
       <canvas id="stage"></canvas>
 
-      <!-- 頂部地圖資訊與機制標籤 -->
+      <!-- 頂部纖巧地圖橫條與進度膠囊 -->
       <div id="stageTopHud">
         <div class="mapCard">
           <div class="mapTitleRow">
@@ -71,29 +83,29 @@
 
         <div class="stageRightPills">
           <div class="killCard" id="stageKillInfo">怪群 0 · Boss 待戰</div>
-          <button id="lootFilterBtn" class="miniPill" type="button">光柱：全部</button>
+          <div class="stageActionRow">
+            <button id="lootFilterBtn" class="miniPill" type="button">光柱：全部</button>
+            <button id="modeBtn" type="button">
+              <span>🤖 全自動</span>
+              <small id="modeSubTxt">AI 走位</small>
+            </button>
+          </div>
         </div>
       </div>
 
-      <!-- Boss 血條／刷圖進度條 -->
+      <!-- Boss 血條 -->
       <div id="bossBarWrap" class="hidden">
         <div class="bossBarFill" id="bossBarFill"></div>
         <div class="bossBarTxt" id="bossBarTxt">水晶巨像</div>
       </div>
 
-      <!-- 收起聊天時左上浮動還原掣 -->
-      <button id="chatRestoreBtn" type="button">💬 展開聊天</button>
-
-      <!-- 右上操作模式切換掣 -->
-      <button id="modeBtn" type="button">
-        <span>🤖 全自動</span>
-        <small id="modeSubTxt">AI 走位施放</small>
-      </button>
+      <!-- 收起聊天時左下精巧還原膠囊 -->
+      <button id="chatRestoreBtn" type="button">💬 頻道</button>
 
       <!-- 右側重點掉落即時通知 -->
       <div id="dropToastList"></div>
 
-      <!-- 底部角色五態與提示行 -->
+      <!-- 底部角色狀態細膠囊 -->
       <div id="stateBanner">狀態：待機</div>
 
       <!-- 手動／半自動控制層：左下虛擬搖桿＋右下技能列 -->
@@ -109,12 +121,12 @@
         </div>
       </div>
 
-      <!-- 左下 T1–T6 裂隙地圖快速切換列 -->
+      <!-- 左下 T1–T6 裂隙地圖分段切換器 -->
       <div id="mapTierBar"></div>
 
       <!-- 右下結契合擊大招掣 -->
       <button id="bondUltBtn" type="button" disabled>
-        <span>💞 結契合擊</span>
+        <span>💞 合擊</span>
         <small id="bondUltSub">未結契</small>
       </button>
 
@@ -124,32 +136,38 @@
       </div>
     </main>
 
-    <!-- 中間六鍵主選單 -->
-    <nav id="menuBar">
+    <!-- 中間精緻六鍵系統導航列 -->
+    <nav id="menuBar" aria-label="主系統選單">
       <button class="menuBtn" data-panel="hero" type="button">
-        <span>🧙 英雄</span><small>6 職特性</small>
+        <span class="mIcon">🧙</span>
+        <span class="mTxt">英雄</span>
       </button>
       <button class="menuBtn" data-panel="equip" type="button">
-        <span>⚔️ 裝備流派</span><small>插槽連線</small>
+        <span class="mIcon">⚔️</span>
+        <span class="mTxt">流派</span>
         <i id="bagBadge" class="badge hidden">0</i>
       </button>
       <button class="menuBtn" data-panel="talent" type="button">
-        <span>✨ 星座天賦</span><small>三環星盤</small>
+        <span class="mIcon">✨</span>
+        <span class="mTxt">星盤</span>
         <i id="talentBadge" class="badge hidden">0</i>
       </button>
       <button class="menuBtn" data-panel="workshop" type="button">
-        <span>🔨 洗裝工坊</span><small>通貨保底</small>
+        <span class="mIcon">🔨</span>
+        <span class="mTxt">工坊</span>
       </button>
       <button class="menuBtn" data-panel="social" type="button">
-        <span>🐾 寵友結契</span><small>摸頭遠征</small>
+        <span class="mIcon">🐾</span>
+        <span class="mTxt">寵契</span>
       </button>
       <button class="menuBtn" data-panel="dungeon" type="button">
-        <span>🏰 組隊副本</span><small>鐵三角解謎</small>
+        <span class="mIcon">🏰</span>
+        <span class="mTxt">副本</span>
       </button>
     </nav>
 
-    <!-- 下半屏：常駐即時聊天室（三段高度循環：一半 → 四分之一 → 全收起） -->
-    <section id="chatWrap">
+    <!-- 下半屏：精巧常駐即時聊天室（預設緊湊唔搶戰鬥畫面，可放大／全收起） -->
+    <section id="chatWrap" aria-label="即時聊天室">
       <div id="chatHead">
         <div id="chatTabs">
           <button class="ctab on" data-ch="world" type="button">世界</button>
@@ -157,19 +175,19 @@
           <button class="ctab" data-ch="team" type="button">隊伍</button>
           <button class="ctab" data-ch="friend" type="button">好友</button>
         </div>
-        <span id="onlineCount">在線 138 人</span>
-        <button id="shareBuildBtn" class="miniChatBtn" type="button" title="分享你目前嘅流派碼去聊天室">貼流派</button>
-        <button id="chatSizeBtn" type="button">⤢ 收起聊天</button>
+        <span id="onlineCount">138 在線</span>
+        <button id="shareBuildBtn" class="miniChatBtn" type="button" title="分享目前流派碼去聊天室">貼流派</button>
+        <button id="chatSizeBtn" type="button">⤢ 放大</button>
       </div>
       <div id="chatList"></div>
       <form id="chatForm" autocomplete="off">
-        <input id="chatInput" type="text" maxlength="140" placeholder="邊掛機邊吹水、貼流派碼或者問遺跡線索…" />
+        <input id="chatInput" type="text" maxlength="140" placeholder="吹水、貼流派碼或問遺跡線索…" />
         <button type="submit">發送</button>
       </form>
     </section>
   </div>
 
-  <!-- 全畫面系統覆蓋面板（固定頂部選中項＋獨立保留捲動區＋固定底欄） -->
+  <!-- 系統覆蓋面板（磨砂黑曜抽屜：固定頂部選中項＋獨立捲動區＋固定底欄） -->
   <div id="sheet" class="hidden">
     <div id="sheetCard">
       <div id="sheetHead">
@@ -191,7 +209,7 @@
     </div>
   </div>
 
-  <!-- 副本／共鳴遺跡全屏戰鬥舞台（保留下半聊天互動以便解謎溝通！） -->
+  <!-- 副本／共鳴遺跡戰鬥舞台 -->
   <div id="dungeonOverlay" class="hidden">
     <div id="dgCard">
       <div id="dgTopBar">

@@ -119,10 +119,10 @@ export function syncHud() {
     $('bondUltSub').textContent = '未結契';
   } else if (S.bondCharge >= 100) {
     bondBtn.disabled = false;
-    $('bondUltSub').textContent = `${partner.name} 滿氣！`;
+    $('bondUltSub').textContent = `${partner.name} 滿氣`;
   } else {
     bondBtn.disabled = true;
-    $('bondUltSub').textContent = `${partner.name} ${Math.floor(S.bondCharge)}%`;
+    $('bondUltSub').textContent = `${Math.floor(S.bondCharge)}%`;
   }
 
   /* 更新手動技能掣冷卻掃圈與 MP 灰化 */
@@ -156,16 +156,16 @@ export function syncControlModeUI() {
   const joyZone = $('joyZone');
   if (S.controlMode === 'auto') {
     btn.className = '';
-    btn.innerHTML = `<span>🤖 全自動</span><small>AI 走位施放</small>`;
+    btn.innerHTML = `<span>🤖 全自動</span>`;
     layer.classList.add('hidden');
   } else if (S.controlMode === 'semi') {
     btn.className = 'semi';
-    btn.innerHTML = `<span>⚡ 半自動</span><small>AI 走位＋手動技</small>`;
+    btn.innerHTML = `<span>⚡ 半自動</span>`;
     layer.classList.remove('hidden');
     joyZone.classList.add('hidden');
   } else {
     btn.className = 'manual';
-    btn.innerHTML = `<span>🕹️ 全手動</span><small>搖桿＋技能列</small>`;
+    btn.innerHTML = `<span>🕹️ 全手動</span>`;
     layer.classList.remove('hidden');
     joyZone.classList.remove('hidden');
   }
@@ -471,9 +471,11 @@ function renderEquipPanel(tabsEl, fixedEl, scrollEl) {
       </div>
     </div>
 
-    <div style="margin-top:7px;padding-top:6px;border-top:2px dashed var(--line);font-size:11.5px;">
-      <b>⚡ 即時編譯流派技能：</b>
-      ${instances.map((i) => `<span class="mtag">${i.skill.name} ${Math.round(i.dmgMin)}–${Math.round(i.dmgMax)}傷 · 暴${i.critChance.toFixed(1)}% · CD ${i.cd.toFixed(2)}s · MP ${i.isChannel ? i.chanCost + '/跳' : i.manaCost}${i.validSupports.length ? ` (+${i.validSupports.length}輔)` : ''}</span>`).join(' ')}
+    <div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;">
+      <div style="font-weight:700;color:var(--ink-soft);margin-bottom:4px;">⚡ 即時編譯流派技能</div>
+      <div style="display:flex;flex-wrap:wrap;gap:4px;">
+        ${instances.map((i) => `<span class="mtag" style="display:inline-flex;align-items:center;padding:1.5px 7px;">${i.skill.name} ${Math.round(i.dmgMin)}–${Math.round(i.dmgMax)}傷 · 暴${i.critChance.toFixed(1)}% · CD ${i.cd.toFixed(2)}s · MP ${i.isChannel ? i.chanCost + '/跳' : i.manaCost}${i.validSupports.length ? ` (+${i.validSupports.length}輔)` : ''}</span>`).join('')}
+      </div>
     </div>
   `;
 
@@ -1307,9 +1309,9 @@ export function initUI(onResizeCanvas) {
   });
   $('sheetClose').onclick = () => closePanel();
 
-  /* 聊天室三段高度循環：四分之一預設(q) → 放大佔一半(f) → 全收起(h) → 浮動掣展開返四分之一(q) */
+  /* 聊天室三段高度循環：緊湊預設(q) → 放大(f) → 全收起(h) → 浮動掣展開(q) */
   const nextChatMap = { q: 'f', f: 'h', h: 'q' };
-  const chatBtnLabels = { q: '⤢ 放大聊天', f: '⤢ 收起聊天', h: '⤢ 展開聊天' };
+  const chatBtnLabels = { q: '⤢ 放大', f: '✕ 收起', h: '⤢ 展開' };
   let chatStage = 'q';
   const applyChat = () => {
     $('app').dataset.chat = chatStage;
@@ -1376,14 +1378,14 @@ export function initUI(onResizeCanvas) {
   };
 
   /* 開場歡迎訊息與 AI 居民定期吹水 */
-  pushChatMessage('world', 'sys', '🌅 歡迎嚟到《掛住去冒險 · 重生版》！進度已啟用自動存檔，T1–T6 全地圖、第 6 英雄夜璃、三環星座天賦同掉寶光柱已全面開放！');
-  setTimeout(() => pushChatMessage('world', 'cha', '背包已經放齊 28 件傳奇（暴君之劍有兩把試雙持！），快啲開「裝備流派」砌套神裝試刀啦！'), 700);
-  setTimeout(() => pushChatMessage('friend', 'bao', '我哋喺「寵友結契」結咗契，右下角合擊大招儲滿 100% 隨時放得～'), 2100);
+  pushChatMessage('world', 'sys', '🌅 歡迎嚟到《掛住去冒險 · 重生版》！T1–T6 精雕裂隙場景、6 大英雄與三環星盤已全面開放。');
+  setTimeout(() => pushChatMessage('world', 'cha', '背包已經放齊 28 件傳奇（暴君之劍有兩把試雙持！），快啲開「流派」砌套神裝試刀啦！'), 700);
+  setTimeout(() => pushChatMessage('friend', 'bao', '我哋喺「寵契」結咗契，右下角合擊大招儲滿 100% 隨時放得～'), 2100);
 
   setInterval(() => {
     const [ch, fid, line] = pick(AMBIENT_CHAT_LINES);
     pushChatMessage(ch, fid, line);
-    $('onlineCount').textContent = `在線 ${132 + irnd(0, 19)} 人`;
+    $('onlineCount').textContent = `${132 + irnd(0, 19)} 在線`;
   }, 15000);
 
   renderMapHeaderAndTierBar();
