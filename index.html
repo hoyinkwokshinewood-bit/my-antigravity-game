@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:," />
+  <title>掛住去冒險 · 重生版</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- 開場精靈載入遮罩 -->
+  <div id="bootOverlay">
+    <div class="bootCard">
+      <div class="bootBadge">Q 版奇幻刷寶放置 RPG</div>
+      <h1>掛住去冒險</h1>
+      <p id="bootMsg">正在喚醒英雄與裂隙精靈…</p>
+      <div class="bootBar"><i id="bootFill"></i></div>
+    </div>
+  </div>
+
+  <div id="app" data-chat="q">
+    <!-- 頂部 HUD（完全零戰力數字，純狀態＋資源） -->
+    <header id="hud">
+      <button id="heroQuickBtn" class="heroChip" type="button" title="點擊切換英雄">
+        <div class="avatarWrap">
+          <img id="hudHeroImg" alt="英雄" src="assets/heroes/swordswoman24-idle1.webp" />
+        </div>
+        <div class="heroMeta">
+          <div class="hname"><span id="hudHeroName">小嵐</span><span class="lv" id="hudLv">Lv.1</span></div>
+          <div class="xpbar"><i id="hudXpFill"></i></div>
+        </div>
+      </button>
+
+      <div class="vitals">
+        <div class="vrow">
+          <span class="vlbl hp">生命</span>
+          <div class="vbar hp"><i id="hudHpFill"></i></div>
+          <span class="vnum" id="hudHpTxt">100/100</span>
+        </div>
+        <div class="vrow">
+          <span class="vlbl mp">魔力</span>
+          <div class="vbar mp"><i id="hudMpFill"></i></div>
+          <span class="vnum" id="hudMpTxt">64/64</span>
+        </div>
+      </div>
+
+      <div class="resCluster">
+        <span class="res" title="金幣">🪙 <b id="hudGold">0</b></span>
+        <span class="res" title="傳奇碎片（12塊換自選傳奇）">🔶 <b id="hudLegShard">99</b></span>
+        <button id="sfxToggleBtn" class="iconPill" type="button" title="音效開關">🔊</button>
+      </div>
+    </header>
+
+    <!-- 上半屏：等角刷圖自動／手動戰鬥舞台 -->
+    <main id="stageWrap">
+      <canvas id="stage"></canvas>
+
+      <!-- 頂部地圖資訊與機制標籤 -->
+      <div id="stageTopHud">
+        <div class="mapCard">
+          <div class="mapTitleRow">
+            <b id="stageMapName">裂隙 T1 · 微風草原</b>
+            <span class="loopTag" id="stageLoopTag">第 1 輪</span>
+          </div>
+          <div id="stageMapTags" class="mapTags"></div>
+        </div>
+
+        <div class="stageRightPills">
+          <div class="killCard" id="stageKillInfo">怪群 0 · Boss 待戰</div>
+          <button id="lootFilterBtn" class="miniPill" type="button">光柱：全部</button>
+        </div>
+      </div>
+
+      <!-- Boss 血條／刷圖進度條 -->
+      <div id="bossBarWrap" class="hidden">
+        <div class="bossBarFill" id="bossBarFill"></div>
+        <div class="bossBarTxt" id="bossBarTxt">水晶巨像</div>
+      </div>
+
+      <!-- 收起聊天時左上浮動還原掣 -->
+      <button id="chatRestoreBtn" type="button">💬 展開聊天</button>
+
+      <!-- 右上操作模式切換掣 -->
+      <button id="modeBtn" type="button">
+        <span>🤖 全自動</span>
+        <small id="modeSubTxt">AI 走位施放</small>
+      </button>
+
+      <!-- 右側重點掉落即時通知 -->
+      <div id="dropToastList"></div>
+
+      <!-- 底部角色五態與提示行 -->
+      <div id="stateBanner">狀態：待機</div>
+
+      <!-- 手動／半自動控制層：左下虛擬搖桿＋右下技能列 -->
+      <div id="manualLayer" class="hidden">
+        <div id="joyZone">
+          <div id="vJoy"><div id="vJoyKnob"></div></div>
+        </div>
+        <div id="skillDock">
+          <div class="skillDockTop">
+            <button id="autoCastBtn" type="button">自動施放：閂</button>
+          </div>
+          <div id="skillBar"></div>
+        </div>
+      </div>
+
+      <!-- 左下 T1–T6 裂隙地圖快速切換列 -->
+      <div id="mapTierBar"></div>
+
+      <!-- 右下結契合擊大招掣 -->
+      <button id="bondUltBtn" type="button" disabled>
+        <span>💞 結契合擊</span>
+        <small id="bondUltSub">未結契</small>
+      </button>
+
+      <!-- 手動通關／離線收益彈窗 -->
+      <div id="stageModal" class="stageModal hidden">
+        <div id="stageModalCard" class="stageModalCard"></div>
+      </div>
+    </main>
+
+    <!-- 中間六鍵主選單 -->
+    <nav id="menuBar">
+      <button class="menuBtn" data-panel="hero" type="button">
+        <span>🧙 英雄</span><small>6 職特性</small>
+      </button>
+      <button class="menuBtn" data-panel="equip" type="button">
+        <span>⚔️ 裝備流派</span><small>插槽連線</small>
+        <i id="bagBadge" class="badge hidden">0</i>
+      </button>
+      <button class="menuBtn" data-panel="talent" type="button">
+        <span>✨ 星座天賦</span><small>三環星盤</small>
+        <i id="talentBadge" class="badge hidden">0</i>
+      </button>
+      <button class="menuBtn" data-panel="workshop" type="button">
+        <span>🔨 洗裝工坊</span><small>通貨保底</small>
+      </button>
+      <button class="menuBtn" data-panel="social" type="button">
+        <span>🐾 寵友結契</span><small>摸頭遠征</small>
+      </button>
+      <button class="menuBtn" data-panel="dungeon" type="button">
+        <span>🏰 組隊副本</span><small>鐵三角解謎</small>
+      </button>
+    </nav>
+
+    <!-- 下半屏：常駐即時聊天室（三段高度循環：一半 → 四分之一 → 全收起） -->
+    <section id="chatWrap">
+      <div id="chatHead">
+        <div id="chatTabs">
+          <button class="ctab on" data-ch="world" type="button">世界</button>
+          <button class="ctab" data-ch="guild" type="button">公會</button>
+          <button class="ctab" data-ch="team" type="button">隊伍</button>
+          <button class="ctab" data-ch="friend" type="button">好友</button>
+        </div>
+        <span id="onlineCount">在線 138 人</span>
+        <button id="shareBuildBtn" class="miniChatBtn" type="button" title="分享你目前嘅流派碼去聊天室">貼流派</button>
+        <button id="chatSizeBtn" type="button">⤢ 收起聊天</button>
+      </div>
+      <div id="chatList"></div>
+      <form id="chatForm" autocomplete="off">
+        <input id="chatInput" type="text" maxlength="140" placeholder="邊掛機邊吹水、貼流派碼或者問遺跡線索…" />
+        <button type="submit">發送</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- 全畫面系統覆蓋面板（固定頂部選中項＋獨立保留捲動區＋固定底欄） -->
+  <div id="sheet" class="hidden">
+    <div id="sheetCard">
+      <div id="sheetHead">
+        <div id="sheetTitle">裝備與流派</div>
+        <button id="sheetClose" type="button">✕ 關閉</button>
+      </div>
+      <div id="sheetTabs" class="sheetTabs hidden"></div>
+      <div id="sheetFixed" class="panelFixed"></div>
+      <div id="sheetScroll" class="panelScroll"></div>
+      <div id="sheetFoot" class="panelFoot hidden"></div>
+
+      <!-- 面板內技能石選擇抽屜 -->
+      <div id="gemDrawerWrap" class="hidden">
+        <div id="gemDrawer">
+          <div id="gemDrawerHead"></div>
+          <div id="gemDrawerList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 副本／共鳴遺跡全屏戰鬥舞台（保留下半聊天互動以便解謎溝通！） -->
+  <div id="dungeonOverlay" class="hidden">
+    <div id="dgCard">
+      <div id="dgTopBar">
+        <div>
+          <b id="dgTitle">鐵三角副本 · 深淵守衛</b>
+          <div id="dgMechTags" class="mapTags"></div>
+        </div>
+        <div class="dgTopBtns">
+          <button id="dgModePill" class="miniPill" type="button">手動模式</button>
+          <button id="dgExitBtn" class="btn small" type="button">離開</button>
+        </div>
+      </div>
+      <div id="dgCanvasWrap">
+        <canvas id="dgCanvas"></canvas>
+        <div id="dgBanner" class="hidden"></div>
+        <div id="dgPartyHud"></div>
+        <div id="dgControls"></div>
+        <div id="dgResultModal" class="stageModal hidden">
+          <div id="dgResultCard" class="stageModalCard"></div>
+        </div>
+      </div>
+      <!-- 副本內迷你隊伍聊天（共鳴遺跡解謎即時睇線索） -->
+      <div id="dgMiniChat">
+        <div id="dgChatFeed"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

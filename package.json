@@ -1,0 +1,18 @@
+{
+  "name": "my-antigravity-game",
+  "version": "1.0.0",
+  "description": "《掛住去冒險 · 重生版》— Q 版奇幻等角刷寶放置社交 RPG（HTML5 Canvas + ES Modules）",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "powershell -NoProfile -ExecutionPolicy Bypass -File ./server.ps1 -Port 8088",
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ./server.ps1 -Port 8088"
+  },
+  "keywords": [
+    "arpg",
+    "idle-game",
+    "html5-canvas",
+    "isometric",
+    "rpg"
+  ]
+}
