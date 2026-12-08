@@ -15,9 +15,9 @@ import {
 } from './state.js';
 import { compileAllEquippedSkills, compileSkillInstance } from './pipeline.js';
 import { playHit, playLegendaryDrop, playRareDrop, playLevelUp } from './audio.js';
-import { drawEquippedWeapons, getWeaponBadgeLabel } from './weaponVisuals.js';
+import { computeHeroRig, drawHeroWeaponLayer, getWeaponBadgeLabel } from './weaponVisuals.js';
 import {
-  constrainToTerrain, isPointWalkable, renderTerrainAtmosphere, drawTerrainOnMinimap,
+  constrainToTerrain, isPointWalkable, renderTerrainAtmosphere, drawTerrainOnMinimap, getTerrainEdgeProps,
 } from './terrain.js';
 
 const WORLD_W = 1920;
@@ -477,8 +477,9 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   world.camX = heroEnt.x;
   world.camY = heroEnt.y;
 
-  /* 鋪設該生態層專屬嘅手工精雕場景地標（對稱迎賓柱、環島祭壇、道路護欄、自然群落） */
-  for (const pDef of layout.props) {
+  /* 鋪設該生態層專屬嘅手工精雕場景地標＋實體橋欄／崖石／河岸邊界物件（取代假虛線！） */
+  const allProps = [...layout.props, ...getTerrainEdgeProps(S.mapTier)];
+  for (const pDef of allProps) {
     const spec = PROP_SPECS[pDef.kind] || PROP_SPECS.rocks;
     const sc = pDef.scale || 1.0;
     world.props.push({
@@ -590,20 +591,24 @@ export function startRiftMap(tier = S.mapTier, keepLoop = false) {
   world.monsters.push(bossEnt);
 }
 
-/* Method-A Prop 底座碰撞推開＋真實生態地形（山崖／溪流／綠洲／冰淵／浮島懸崖）邊界約束 */
+/* Method-A Prop 底座碰撞推開＋雙重真實地形約束（確保任何推擠都絕不穿模出橋外或崖外！） */
 function resolvePropCollision(ent, entR = 16) {
-  for (const p of world.props) {
-    const dx = ent.x - p.x;
-    const dy = ent.y - p.y;
-    const minD = p.colR + entR;
-    const d = Math.hypot(dx, dy);
-    if (d > 0.001 && d < minD) {
-      const push = minD - d;
-      ent.x += (dx / d) * push;
-      ent.y += (dy / d) * push;
+  let hitKind = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const p of world.props) {
+      const dx = ent.x - p.x;
+      const dy = ent.y - p.y;
+      const minD = p.colR + entR;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.001 && d < minD) {
+        const push = minD - d;
+        ent.x += (dx / d) * push;
+        ent.y += (dy / d) * push;
+      }
     }
+    const h = constrainToTerrain(ent, entR, S.mapTier);
+    if (h) hitKind = h;
   }
-  const hitKind = constrainToTerrain(ent, entR, S.mapTier);
   return hitKind;
 }
 
@@ -704,6 +709,7 @@ export function tryActivateSkill(inst) {
   const tx = tgt ? tgt.x : heroEnt.x + heroEnt.face * 150;
   const ty = tgt ? tgt.y : heroEnt.y;
   if (tgt) heroEnt.face = tgt.x >= heroEnt.x ? 1 : -1;
+  heroEnt.aimAngle = Math.atan2(ty - heroEnt.y, tx - heroEnt.x);
 
   heroEnt.casting = {
     inst,
@@ -2327,6 +2333,9 @@ export function renderWorld(canvas, ctx) {
     ctx.restore();
   }
 
+  /* 2c. 底層地面技能特效（旋風氣流、火環、冰環、聖光環、爆破圈全部嚴格畫喺角色腳底，永不遮人！） */
+  drawGroundVfx(ctx);
+
   /* 3. 建立嚴格 Y 軸前後排序清單（Prop 物件＋死亡怪＋活怪＋Boss＋出戰寵物＋殘影＋英雄＋傳送門） */
   const drawables = [];
 
@@ -2389,8 +2398,8 @@ export function renderWorld(canvas, ctx) {
     drawProjectile(ctx, p);
   }
 
-  /* 5. 黑底加色混合技能特效、金色電弧與三級屬性命中爆效 */
-  drawAdditiveVfx(ctx);
+  /* 5. 頂層點綴特效（只畫空中落雷／敵人命中火花／電弧，自動避開遮擋英雄！） */
+  drawAirVfx(ctx);
 
   /* 5b. 生態環境懸浮微粒（花瓣／火星／冰晶／星塵） */
   drawAmbientMotes(ctx, camLeft, camTop, viewW, viewH);
@@ -2510,10 +2519,9 @@ function drawHero(ctx) {
     act = 'hit';
     idx = 1;
   } else if (heroEnt.state === 'Channeling') {
+    // 旋風轉使用穩定出手動作，由統一 rig 精準控制身體同武器同角同速 360° 旋轉！
     act = 'attack';
-    idx = (Math.floor(heroEnt.animT * 16) % 8) + 1;
-    if (hDef.spr === 'swordswoman') special = Math.floor(heroEnt.animT * 14) % 2 === 0 ? 'spinA' : 'spinB';
-    else if (hDef.spr === 'knight') special = 'spin';
+    idx = 3;
   } else if (heroEnt.casting) {
     act = 'attack';
     const total = heroEnt.casting.dur || 0.15;
@@ -2523,6 +2531,27 @@ function drawHero(ctx) {
     act = 'run';
     idx = (Math.floor(heroEnt.animT * 13) % 8) + 1;
   }
+
+  const weaponOpts = {
+    x: heroEnt.x,
+    y: heroEnt.y,
+    face: heroEnt.face,
+    state: heroEnt.state,
+    animT: heroEnt.animT,
+    casting: heroEnt.casting,
+    isChanneling: heroEnt.state === 'Channeling',
+    channelKey: heroEnt.channelInst?.skill?.key || null,
+    mainItem: S.equipped['主手'] || null,
+    offItem: S.equipped['副手'] || null,
+    aimAngle: heroEnt.aimAngle,
+    ironBarrierT: heroEnt.ironBarrierT,
+    warshoutT: heroEnt.warshoutT,
+    swapFlashT: heroEnt.weaponSwapT,
+    scale: 1,
+  };
+  const rig = heroEnt.state === 'Dead'
+    ? { face: heroEnt.face, spinMode: false, bodyOffsetX: 0, bodyOffsetY: 0, bodyTilt: 0, bodyScaleX: heroEnt.face, bodyScaleY: 1 }
+    : computeHeroRig(weaponOpts);
 
   const img = getHeroFrame(hDef.spr, act, idx, special);
   const drawH = 80;
@@ -2546,14 +2575,13 @@ function drawHero(ctx) {
     ctx.scale(1, 0.46);
     ctx.rotate(rot);
     ctx.strokeStyle = aura.elemColor || '#ffd966';
-    ctx.globalAlpha = 0.58;
+    ctx.globalAlpha = 0.56;
     ctx.lineWidth = 2.2;
     ctx.setLineDash(aura.skill.key === 'wrathstorm' ? [6, 5] : [14, 6]);
     ctx.beginPath();
     ctx.arc(0, 0, rBase, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    /* 符文光點 */
     ctx.fillStyle = aura.elemColor || '#ffd966';
     for (let k = 0; k < 4; k++) {
       const ka = (Math.PI * 2 * k) / 4;
@@ -2576,8 +2604,8 @@ function drawHero(ctx) {
   if (heroEnt.warshoutT > 0) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(255, 146, 43, 0.85)';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(255, 146, 43, 0.82)';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     ctx.ellipse(heroEnt.x, heroEnt.y + 2, 32 + Math.sin(world.t * 10) * 3, 13, 0, 0, Math.PI * 2);
     ctx.stroke();
@@ -2594,40 +2622,51 @@ function drawHero(ctx) {
     ctx.stroke();
   }
 
+  /* 1) 武器背後層（箭袋、懸浮魔典、雙持副手劍、旋風轉轉到背後嘅刀鋒） */
+  if (heroEnt.state !== 'Dead') {
+    drawHeroWeaponLayer(ctx, rig, weaponOpts, 'back');
+  }
+
+  /* 2) 英雄本體（與武器共享同一組 bodyOffset / bodyTilt / 旋風 bodyScaleX 翻轉！） */
   if (img) {
+    // 旋風轉殘影（跟隨同一旋轉相角，強化高速人劍合一轉動感）
+    if (rig.spinMode) {
+      for (const lag of [0.42, 0.85]) {
+        const ga = rig.spinAngle - lag;
+        const gcs = Math.cos(ga);
+        const gFlip = gcs >= 0 ? 1 : -1;
+        ctx.save();
+        ctx.globalAlpha = lag < 0.5 ? 0.24 : 0.12;
+        ctx.translate(heroEnt.x, heroEnt.y + 8 + rig.bodyOffsetY);
+        ctx.rotate(Math.sin(ga) * 0.14);
+        ctx.scale(gFlip * (0.28 + 0.72 * Math.abs(gcs)), rig.bodyScaleY);
+        ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
+        ctx.restore();
+      }
+    }
+
     ctx.save();
-    ctx.translate(heroEnt.x, heroEnt.y + 8);
-    ctx.scale(heroEnt.face, 1);
+    ctx.translate(heroEnt.x + rig.bodyOffsetX * heroEnt.face, heroEnt.y + 8 + rig.bodyOffsetY);
+    ctx.rotate(rig.bodyTilt * heroEnt.face);
+    ctx.scale(rig.bodyScaleX, rig.bodyScaleY);
     ctx.drawImage(img, -drawW / 2, -drawH, drawW, drawH);
     ctx.restore();
   }
 
-  /* 動態神兵外觀（跟隨目前裝備嘅主手／副手即時更換外觀、揮斬軌跡與雙持！） */
+  /* 3) 武器胸前層（主手揮斬劍／拉弓搭箭／舉杖光印／護盾／旋風轉到前方嘅刀鋒） */
   if (heroEnt.state !== 'Dead') {
-    drawEquippedWeapons(ctx, {
-      x: heroEnt.x,
-      y: heroEnt.y,
-      face: heroEnt.face,
-      state: heroEnt.state,
-      animT: heroEnt.animT,
-      casting: heroEnt.casting,
-      isChanneling: heroEnt.state === 'Channeling',
-      mainItem: S.equipped['主手'] || null,
-      offItem: S.equipped['副手'] || null,
-      swapFlashT: heroEnt.weaponSwapT,
-      scale: 1,
-    });
+    drawHeroWeaponLayer(ctx, rig, weaponOpts, 'front');
   }
 
-  /* 護盾結界（鋼鐵聖盾呈現燦金六角光盾，寒冰／不屈呈現冰藍護罩） */
+  /* 4) 護盾外緣細環（高透明外框，絕唔遮住角色表情與裝備！） */
   if (heroEnt.shield > 0) {
     const isIron = heroEnt.ironBarrierT > 0;
     ctx.save();
-    ctx.strokeStyle = isIron ? 'rgba(255, 217, 102, 0.9)' : 'rgba(110, 210, 255, 0.84)';
-    ctx.fillStyle = isIron ? 'rgba(255, 210, 90, 0.1)' : 'rgba(110, 210, 255, 0.08)';
-    ctx.lineWidth = isIron ? 2.6 : 2.2;
+    ctx.strokeStyle = isIron ? 'rgba(255, 217, 102, 0.85)' : 'rgba(110, 210, 255, 0.78)';
+    ctx.fillStyle = isIron ? 'rgba(255, 210, 90, 0.04)' : 'rgba(110, 210, 255, 0.04)';
+    ctx.lineWidth = isIron ? 2.2 : 1.8;
     ctx.beginPath();
-    ctx.arc(heroEnt.x, heroEnt.y - 30, 38, 0, Math.PI * 2);
+    ctx.arc(heroEnt.x, heroEnt.y - 30, 39, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();
@@ -2775,38 +2814,56 @@ function drawProjectile(ctx, p) {
   ctx.restore();
 }
 
-function drawAdditiveVfx(ctx) {
+/* 底層地面技能特效（旋風氣流／火環／冰環／聖光陣／爆破波全部嚴格畫喺英雄腳底，永不遮人！） */
+function drawGroundVfx(ctx) {
+  if (world.vfxList.length === 0) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-
-  /* 技能大特效（水平旋轉壓成 0.44 扁橢圓貼合等角地面，大小嚴格對應技能實際半徑！） */
   for (const fx of world.vfxList) {
+    if (fx.plane === 'vert') continue;
     const img = getImage(vfxUrl(fx.vfxName));
     if (!img) continue;
     const pr = clamp(fx.t / fx.dur, 0, 1);
     const alpha = pr < 0.2 ? pr / 0.2 : 1 - (pr - 0.2) / 0.8;
+    const D = fx.radius * 2 * (0.72 + 0.28 * Math.min(1, pr / 0.28));
     ctx.save();
-    ctx.globalAlpha = clamp(alpha, 0, 1) * 0.95;
+    ctx.globalAlpha = clamp(alpha, 0, 1) * 0.82;
+    ctx.translate(fx.x, fx.y + 2);
+    ctx.scale(1, 0.46);
+    if (fx.spin) ctx.rotate(fx.rot + pr * Math.PI * 2);
+    ctx.drawImage(img, -D / 2, -D / 2, D, D);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* 頂層點綴特效（空中落雷／敵人命中火花／連鎖電弧；若接近英雄身體自動降透防遮臉！） */
+function drawAirVfx(ctx) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+
+  for (const fx of world.vfxList) {
+    if (fx.plane !== 'vert') continue;
+    const img = getImage(vfxUrl(fx.vfxName));
+    if (!img) continue;
+    const pr = clamp(fx.t / fx.dur, 0, 1);
+    const alpha = pr < 0.2 ? pr / 0.2 : 1 - (pr - 0.2) / 0.8;
+    const nearHero = Math.hypot(fx.x - heroEnt.x, fx.y - heroEnt.y) < 55;
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1) * (nearHero ? 0.52 : 0.86);
     ctx.translate(fx.x, fx.y);
-    if (fx.plane === 'vert') {
-      const w = fx.radius * 1.55;
-      const h = fx.radius * 2.5;
-      ctx.drawImage(img, -w / 2, -h + 14, w, h);
-    } else {
-      const D = fx.radius * 2 * (0.72 + 0.28 * Math.min(1, pr / 0.28));
-      ctx.scale(1, 0.44);
-      if (fx.spin) ctx.rotate(fx.rot + pr * Math.PI * 2);
-      ctx.drawImage(img, -D / 2, -D / 2, D, D);
-    }
+    const w = fx.radius * 1.45;
+    const h = fx.radius * 2.3;
+    ctx.drawImage(img, -w / 2, -h + 14, w, h);
     ctx.restore();
   }
 
-  /* 連鎖電弧與《雷鳴護手》專屬 golden-arc.webp 真圖疊加！ */
+  /* 連鎖電弧與《雷鳴護手》專屬 golden-arc.webp 真圖疊加 */
   const goldArcImg = getImage(vfxUrl('golden-arc'));
   for (const b of world.beams) {
     const al = clamp(1 - b.t / b.dur, 0, 1);
     ctx.save();
-    ctx.globalAlpha = al;
+    ctx.globalAlpha = al * 0.85;
     if (b.golden && goldArcImg) {
       const dx = b.x2 - b.x1;
       const dy = b.y2 - b.y1;
@@ -2814,10 +2871,10 @@ function drawAdditiveVfx(ctx) {
       const ang = Math.atan2(dy, dx);
       ctx.translate((b.x1 + b.x2) / 2, (b.y1 + b.y2) / 2);
       ctx.rotate(ang);
-      ctx.drawImage(goldArcImg, -dist / 2 - 12, -28, dist + 24, 56);
+      ctx.drawImage(goldArcImg, -dist / 2 - 12, -24, dist + 24, 48);
     } else {
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
       const midX = (b.x1 + b.x2) / 2 + rnd(-10, 10);
@@ -2826,20 +2883,20 @@ function drawAdditiveVfx(ctx) {
       ctx.lineTo(b.x2, b.y2);
       ctx.stroke();
       ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 1.4;
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  /* 三級屬性命中爆效 */
+  /* 三級屬性命中爆效（聚焦於敵人身上，唔遮蓋玩家） */
   for (const sp of world.hitSparks) {
     const img = getImage(vfxUrl(sp.vfxName));
     if (!img) continue;
     const pr = clamp(sp.t / sp.dur, 0, 1);
-    const D = sp.size * (0.68 + 0.48 * pr);
+    const D = sp.size * (0.64 + 0.44 * pr);
     ctx.save();
-    ctx.globalAlpha = (1 - pr) * (sp.tier === 2 ? 1 : 0.88);
+    ctx.globalAlpha = (1 - pr) * (sp.tier === 2 ? 0.9 : 0.78);
     ctx.translate(sp.x, sp.y);
     ctx.rotate(sp.rot);
     ctx.drawImage(img, -D / 2, -D / 2, D, D);

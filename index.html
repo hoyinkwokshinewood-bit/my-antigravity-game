@@ -210,31 +210,28 @@
     </div>
   </div>
 
-  <!-- 副本／共鳴遺跡戰鬥舞台 -->
+  <!-- 全幅多房間戰術副本舞台（釋放底部空間，改用浮動隊伍戰術通話條＋房間進度列） -->
   <div id="dungeonOverlay" class="hidden">
     <div id="dgCard">
       <div id="dgTopBar">
-        <div>
-          <b id="dgTitle">鐵三角副本 · 深淵守衛</b>
-          <div id="dgMechTags" class="mapTags"></div>
+        <div class="dgTitleCol">
+          <b id="dgTitle">深淵王座 · 暗影君主</b>
+          <div id="dgRoomPills" class="dgRoomPills"></div>
         </div>
         <div class="dgTopBtns">
-          <button id="dgModePill" class="miniPill" type="button">手動模式</button>
+          <button id="dgModePill" class="miniPill" type="button">🕹️ 手動操作</button>
           <button id="dgExitBtn" class="btn small" type="button">離開</button>
         </div>
       </div>
       <div id="dgCanvasWrap">
         <canvas id="dgCanvas"></canvas>
+        <div id="dgToastBar" class="hidden"></div>
         <div id="dgBanner" class="hidden"></div>
         <div id="dgPartyHud"></div>
         <div id="dgControls"></div>
         <div id="dgResultModal" class="stageModal hidden">
           <div id="dgResultCard" class="stageModalCard"></div>
         </div>
-      </div>
-      <!-- 副本內迷你隊伍聊天（共鳴遺跡解謎即時睇線索） -->
-      <div id="dgMiniChat">
-        <div id="dgChatFeed"></div>
       </div>
     </div>
   </div>

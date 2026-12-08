@@ -2111,9 +2111,45 @@ button:active:not(:disabled) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 7px 12px;
+  gap: 8px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--line);
   background: var(--panel-alt);
+}
+
+.dgTitleCol {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dgRoomPills {
+  display: flex;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+
+.dgRpill {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 0.5px 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--ink-muted);
+}
+
+.dgRpill.cur {
+  background: rgba(240, 185, 56, 0.22);
+  border-color: rgba(240, 185, 56, 0.55);
+  color: #ffe082;
+}
+
+.dgRpill.done {
+  background: rgba(46, 204, 113, 0.18);
+  border-color: rgba(105, 219, 124, 0.45);
+  color: #8ce99a;
 }
 
 .dgTopBtns {
@@ -2132,7 +2168,7 @@ button:active:not(:disabled) {
   position: relative;
   flex: 1;
   min-height: 0;
-  background: #141022;
+  background: #090d16;
   overflow: hidden;
 }
 
@@ -2144,12 +2180,37 @@ button:active:not(:disabled) {
   display: block;
 }
 
-#dgBanner {
+/* 浮動隊伍戰術通話條（置於左上隊伍血條與右上小地圖下方，零重疊！） */
+#dgToastBar {
   position: absolute;
-  bottom: 112px;
+  top: 108px;
   left: 50%;
   transform: translateX(-50%);
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 28px);
+  background: rgba(12, 18, 30, 0.86);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(240, 200, 122, 0.34);
+  border-radius: 10px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #f3ecde;
+  z-index: 8;
+  pointer-events: none;
+  box-shadow: var(--shadow-sm);
+}
+
+.dgCallName {
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+#dgBanner {
+  position: absolute;
+  bottom: 126px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 22px);
   background: rgba(212, 46, 78, 0.92);
   backdrop-filter: blur(8px);
   color: #fff;
@@ -2178,18 +2239,18 @@ button:active:not(:disabled) {
 #dgPartyHud {
   position: absolute;
   left: 6px;
-  top: 42px;
+  top: 8px;
   pointer-events: none;
   z-index: 5;
 }
 
 .dgHudCard {
-  width: 122px;
-  background: rgba(11, 16, 26, 0.72);
+  width: 116px;
+  background: rgba(11, 16, 26, 0.74);
   backdrop-filter: blur(6px);
   border: 1px solid var(--line);
   border-radius: 9px;
-  padding: 5px 6px;
+  padding: 4px 6px;
   color: #f3ecde;
   box-shadow: var(--shadow-sm);
 }
@@ -2198,10 +2259,10 @@ button:active:not(:disabled) {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-size: 9.5px;
+  font-size: 9px;
   color: #ffd97d;
-  margin-bottom: 3px;
-  gap: 4px;
+  margin-bottom: 2px;
+  gap: 3px;
 }
 
 .dgPhaseLine b {
@@ -2216,17 +2277,28 @@ button:active:not(:disabled) {
 }
 
 .dgSelfVital {
-  font-size: 9px;
+  font-size: 8.8px;
   font-weight: 700;
   color: #d8e5f7;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
+  white-space: nowrap;
+}
+
+.dgBuffTag {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #ffe082;
+  background: rgba(240, 185, 56, 0.16);
+  border-radius: 4px;
+  padding: 0.5px 4px;
+  margin-bottom: 3px;
   white-space: nowrap;
 }
 
 .dgMateList {
   display: flex;
   flex-direction: column;
-  gap: 2.5px;
+  gap: 2px;
 }
 
 .dgMateRow {
@@ -2236,23 +2308,23 @@ button:active:not(:disabled) {
 }
 
 .dgRoleDot {
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   flex: none;
 }
 
 .dgMateName {
-  font-size: 9px;
+  font-size: 8.8px;
   font-weight: 700;
   color: #d6dde8;
-  width: 24px;
+  width: 22px;
   flex: none;
 }
 
 .dgMiniBar {
   flex: 1;
-  height: 5px;
+  height: 4.5px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -2269,7 +2341,7 @@ button:active:not(:disabled) {
   position: absolute;
   left: 8px;
   right: 8px;
-  bottom: 8px;
+  bottom: 10px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -2282,9 +2354,45 @@ button:active:not(:disabled) {
   pointer-events: auto;
 }
 
+.dgLeftCol {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.dgCmdRow {
+  display: flex;
+  gap: 4px;
+}
+
+.dgCmdBtn {
+  height: 23px;
+  border-radius: 99px;
+  border: 1px solid rgba(236, 214, 172, 0.34);
+  background: rgba(15, 22, 36, 0.86);
+  backdrop-filter: blur(6px);
+  color: #f3ecde;
+  font-size: 9.8px;
+  font-weight: 800;
+  padding: 0 7px;
+  white-space: nowrap;
+}
+
+.dgCmdBtn.on {
+  background: rgba(240, 185, 56, 0.28);
+  border-color: #ffd97d;
+  color: #fff3bf;
+}
+
+.dgCmdBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .dgJoyPad {
-  width: 76px;
-  height: 76px;
+  width: 74px;
+  height: 74px;
   border-radius: 50%;
   border: 1.5px solid rgba(240, 210, 155, 0.36);
   background: rgba(12, 17, 26, 0.36);
@@ -2295,8 +2403,8 @@ button:active:not(:disabled) {
 }
 
 .dgJoyKnob {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, rgba(255, 244, 218, 0.92), rgba(216, 175, 102, 0.88));
   border: 1px solid rgba(255, 255, 255, 0.6);
@@ -2461,14 +2569,4 @@ button:active:not(:disabled) {
   font-weight: 800;
   color: #ffdf9e;
   margin-bottom: 6px;
-}
-
-#dgMiniChat {
-  flex: none;
-  height: 92px;
-  border-top: 1px solid var(--line);
-  background: #0e141f;
-  overflow-y: auto;
-  padding: 5px 10px;
-  font-size: 11px;
 }

@@ -1383,8 +1383,8 @@ function renderDungeonMenuPanel(fixedEl, scrollEl) {
   const curDiff = DG_DIFFICULTIES[selectedDgDiff] || DG_DIFFICULTIES.normal;
 
   fixedEl.innerHTML = `
-    <div style="font-size:12px;line-height:1.45;color:#e6dfd2;margin-bottom:7px;">
-      💡 <b>動作戰術團本</b>：副本內完整開放你所有插槽主動技、光環與防禦結界！支援<b>點擊地面走位／搖桿／WASD</b>＋Space翻滾＋E打斷。
+    <div style="font-size:11.8px;line-height:1.45;color:#e6dfd2;margin-bottom:7px;">
+      💡 <b>3 房連通迷宮探索</b>：前廳陷阱破閘 → 守門室開秘寶箱＋二選一聖壇 → 首領聖殿（含機制倒數預告＋一鍵指揮 <b>🎯集火／🛡️穩血／💨散開</b>）。
     </div>
     <div class="dgDiffBar">
       ${Object.values(DG_DIFFICULTIES).map((d) => `
